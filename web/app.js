@@ -1,0 +1,399 @@
+const macroDefinitions = {
+  unzip: { icon: "⇩", title: { en: "Extract ZIP files", it: "Estrai file ZIP" }, description: { en: "Extract archives into the target folder or into a folder named after each archive.", it: "Estrai gli archivi nella cartella scelta o in una sottocartella con il nome dell'archivio." } },
+  zip_files: { icon: "⇧", title: { en: "Create ZIP archives", it: "Crea archivi ZIP" }, description: { en: "Create one archive per file or a single archive from all top-level files.", it: "Crea un archivio per file oppure un unico archivio con tutti i file principali." } },
+  group_to_subfolders: { icon: "▦", title: { en: "Group files into folders", it: "Raggruppa file in cartelle" }, description: { en: "Match file names with a wildcard, regular expression, or delimiter and group them.", it: "Raggruppa i file in base a un carattere jolly, un'espressione regolare o un delimitatore." } },
+  flatten_subfolders: { icon: "↟", title: { en: "Flatten subfolders", it: "Sposta file nella cartella principale" }, description: { en: "Move files from nested folders into the selected folder and optionally remove empty folders.", it: "Sposta i file dalle sottocartelle nella cartella selezionata e, facoltativamente, elimina quelle vuote." } },
+  create_m3u: { icon: "≡", title: { en: "Create M3U playlists", it: "Crea playlist M3U" }, description: { en: "Create a playlist in game folders containing files with the selected extension.", it: "Crea playlist nelle cartelle dei giochi con file dell'estensione selezionata." } }
+};
+
+const translations = {
+  en: {
+    workspace: "LOCAL WORKSPACE", heroTitle: "Your ROM library, organized.", heroSubtitle: "Preview your collection, then run safe, repeatable actions.",
+    targetFolder: "Target folder", folderHint: "Choose a ROM folder to inspect its contents.", recentFolders: "Recent folders", browse: "Browse", inspect: "Inspect",
+    contents: "Folder contents", extensions: "Extensions", extensionHint: "Files found across this folder", toolbox: "TOOLBOX", actionsTitle: "Choose an action",
+    separateWindows: "Each action opens in its own window", openAction: "Open action →", backHome: "← Home", macroAction: "MACRO ACTION",
+    savedTemplate: "Saved template", chooseTemplate: "Choose a template", templateName: "Template name", saveTemplate: "Save template",
+    parameters: "Parameters", parametersHint: "Adjust the operation before previewing it.", conflictHandling: "Name conflicts",
+    skipConflicts: "Skip existing", renameConflicts: "Add a number", overwriteConflicts: "Overwrite",
+    dryRun: "Dry Run", run: "Run", previewResults: "Preview results", localOnly: "RomForge runs locally. Your ROM files are never uploaded.",
+    noFolder: "Choose a target folder on the home page first.", noFolderContents: "This folder is empty.", noExtensions: "No files found.",
+    entryFolder: "folder", entryZip: "archive", entryFile: "file", create: "create", overwrite: "overwrite", rename: "rename",
+    folderCount: (count) => `${count} top-level item${count === 1 ? "" : "s"}`, templateSaved: "Template saved.", enterTemplateName: "Enter a template name.",
+    previewDone: "Dry run complete — no files were changed.", runDone: "Operation finished.", completed: "completed", planned: "planned",
+    operations: "Operations", ignored: "Ignored", conflicts: "Conflicts", generated: "Generated", failures: "Failures",
+    from: "Source", to: "Destination", status: "Status", none: "None", actionError: "Unable to complete the request.",
+    unzipDestination: "Extract to", targetRoot: "Target folder", archiveFolder: "Archive-named subfolder",
+    archiveMode: "Archive mode", eachFile: "One ZIP per file", allFiles: "One ZIP for all files", archiveName: "Archive name",
+    keepOriginals: "Keep original files", patternMode: "Pattern type", wildcard: "Wildcard", regularExpression: "Regular expression", delimiter: "Delimiter",
+    pattern: "Pattern", patternHelp: "Example:  (Disc *) groups Disc 1 and Disc 2 files together.", removeEmpty: "Remove empty subfolders",
+    fileExtension: "File extension", multipleOnly: "Only create playlists when there are multiple matching files",
+    noMatching: "No matching operations found.", browsing: "Select a folder in the dialog.", errorFolder: "Select a valid target folder.",
+    unsafe: "Unsafe archive paths are ignored.", missingFolder: "Target folder unavailable"
+  },
+  it: {
+    workspace: "AREA DI LAVORO LOCALE", heroTitle: "La tua raccolta ROM, in ordine.", heroSubtitle: "Esamina la raccolta ed esegui operazioni sicure e ripetibili.",
+    targetFolder: "Cartella di destinazione", folderHint: "Scegli una cartella ROM per visualizzarne il contenuto.", recentFolders: "Cartelle recenti", browse: "Sfoglia", inspect: "Esamina",
+    contents: "Contenuto cartella", extensions: "Estensioni", extensionHint: "File trovati nella cartella", toolbox: "STRUMENTI", actionsTitle: "Scegli un'azione",
+    separateWindows: "Ogni azione si apre in una finestra separata", openAction: "Apri azione →", backHome: "← Home", macroAction: "AZIONE MACRO",
+    savedTemplate: "Template salvato", chooseTemplate: "Scegli un template", templateName: "Nome template", saveTemplate: "Salva template",
+    parameters: "Parametri", parametersHint: "Imposta i parametri prima di visualizzare l'anteprima.", conflictHandling: "Conflitti di nome",
+    skipConflicts: "Ignora esistenti", renameConflicts: "Aggiungi un numero", overwriteConflicts: "Sovrascrivi",
+    dryRun: "Simulazione", run: "Esegui", previewResults: "Risultati anteprima", localOnly: "RomForge funziona in locale. I file ROM non vengono caricati.",
+    noFolder: "Scegli prima una cartella nella pagina iniziale.", noFolderContents: "La cartella è vuota.", noExtensions: "Nessun file trovato.",
+    entryFolder: "cartella", entryZip: "archivio", entryFile: "file", create: "creazione", overwrite: "sovrascrittura", rename: "rinomina",
+    folderCount: (count) => `${count} elementi nella cartella principale`, templateSaved: "Template salvato.", enterTemplateName: "Inserisci il nome del template.",
+    previewDone: "Simulazione completata: nessun file è stato modificato.", runDone: "Operazione completata.", completed: "completate", planned: "previste",
+    operations: "Operazioni", ignored: "Ignorati", conflicts: "Conflitti", generated: "Generati", failures: "Errori",
+    from: "Origine", to: "Destinazione", status: "Stato", none: "Nessuno", actionError: "Impossibile completare la richiesta.",
+    unzipDestination: "Estrai in", targetRoot: "Cartella principale", archiveFolder: "Sottocartella con nome archivio",
+    archiveMode: "Modalità archivio", eachFile: "Uno ZIP per file", allFiles: "Un ZIP per tutti i file", archiveName: "Nome archivio",
+    keepOriginals: "Mantieni i file originali", patternMode: "Tipo di pattern", wildcard: "Carattere jolly", regularExpression: "Espressione regolare", delimiter: "Delimitatore",
+    pattern: "Pattern", patternHelp: "Esempio:  (Disc *) raggruppa insieme i file Disc 1 e Disc 2.", removeEmpty: "Elimina le sottocartelle vuote",
+    fileExtension: "Estensione file", multipleOnly: "Crea playlist solo se ci sono più file corrispondenti",
+    noMatching: "Nessuna operazione corrispondente.", browsing: "Seleziona una cartella nella finestra.", errorFolder: "Seleziona una cartella di destinazione valida.",
+    unsafe: "I percorsi non sicuri negli archivi vengono ignorati.", missingFolder: "Cartella di destinazione non disponibile"
+  }
+};
+
+const fieldDefinitions = {
+  unzip: [
+    { key: "destination", label: "unzipDestination", type: "select", options: [["root", "targetRoot"], ["subfolder", "archiveFolder"]], default: "subfolder" }
+  ],
+  zip_files: [
+    { key: "mode", label: "archiveMode", type: "select", options: [["each", "eachFile"], ["group", "allFiles"]], default: "each" },
+    { key: "archive_name", label: "archiveName", type: "text", default: "collection.zip", only: "group" },
+    { key: "keep_originals", label: "keepOriginals", type: "checkbox", default: true }
+  ],
+  group_to_subfolders: [
+    { key: "pattern_mode", label: "patternMode", type: "select", options: [["wildcard", "wildcard"], ["regex", "regularExpression"], ["delimiter", "delimiter"]], default: "wildcard" },
+    { key: "pattern", label: "pattern", type: "text", default: " (Disc *)", hint: "patternHelp" }
+  ],
+  flatten_subfolders: [
+    { key: "remove_empty_folders", label: "removeEmpty", type: "checkbox", default: true }
+  ],
+  create_m3u: [
+    { key: "extension", label: "fileExtension", type: "text", default: ".chd" },
+    { key: "multiple_only", label: "multipleOnly", type: "checkbox", default: true }
+  ]
+};
+
+const actionNames = {
+  en: ["Extract ZIP files", "Create ZIP archives", "Group files into subfolders", "Flatten subfolders", "Create M3U playlists"],
+  it: ["Estrai file ZIP", "Crea archivi ZIP", "Raggruppa file in sottocartelle", "Sposta file nella cartella principale", "Crea playlist M3U"]
+};
+const actionIds = Object.keys(macroDefinitions);
+let language = "en";
+let activeMacro = "";
+let folderPreview = null;
+let templateState = { templates: [], last_used: "" };
+
+function tr(key) {
+  const value = translations[language][key];
+  return typeof value === "function" ? value : (value || key);
+}
+
+function applyTranslations() {
+  document.documentElement.lang = language;
+  document.querySelectorAll("[data-i18n]").forEach((element) => {
+    const key = element.dataset.i18n;
+    const value = translations[language][key];
+    if (typeof value === "string") element.textContent = value;
+  });
+  if (!activeMacro) renderActionCards();
+  if (activeMacro) {
+    document.getElementById("macro-title").textContent = macroDefinitions[activeMacro].title[language];
+    document.getElementById("macro-description").textContent = macroDefinitions[activeMacro].description[language];
+    renderFields(readParameters());
+    renderTemplateChoices(templateState);
+  }
+  if (folderPreview) renderFolderPreview(folderPreview);
+}
+
+async function request(url, options = {}) {
+  const response = await fetch(url, { headers: { "Content-Type": "application/json" }, ...options });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.detail || tr("actionError"));
+  return data;
+}
+
+function renderActionCards() {
+  const container = document.getElementById("action-cards");
+  if (!container) return;
+  container.innerHTML = actionIds.map((id, index) => {
+    const item = macroDefinitions[id];
+    return `<button class="action-card" data-macro="${id}"><span class="card-icon">${item.icon}</span><h3>${actionNames[language][index]}</h3><p>${item.description[language]}</p><span class="card-link">${tr("openAction")}</span></button>`;
+  }).join("");
+  container.querySelectorAll("[data-macro]").forEach((button) => button.addEventListener("click", () => openMacro(button.dataset.macro)));
+}
+
+function openMacro(macro) {
+  const popup = window.open(
+    `/?macro=${encodeURIComponent(macro)}`,
+    `romforge-${macro}`,
+    "popup=yes,width=1000,height=790,left=80,top=80,resizable=yes,scrollbars=yes"
+  );
+  if (!popup) return;
+  popup.focus();
+  request("/api/windows").then((windows) => {
+    const geometry = windows[macro];
+    if (geometry && !geometry.maximized) {
+      popup.moveTo(geometry.x, geometry.y);
+      popup.resizeTo(geometry.width, geometry.height);
+    }
+  }).catch((error) => console.warn("Unable to restore window geometry:", error));
+}
+
+function renderFolderPreview(data) {
+  folderPreview = data;
+  const wrapper = document.getElementById("folder-preview");
+  if (!wrapper) return;
+  wrapper.classList.remove("hidden");
+  document.getElementById("folder-status").textContent = data.root;
+  document.getElementById("folder-summary").textContent = tr("folderCount")(data.entries.length);
+  document.getElementById("entries").innerHTML = data.entries.length
+    ? data.entries.map((entry) => {
+      const type = entry.type === "folder" ? "entryFolder" : entry.type === "zip" ? "entryZip" : "entryFile";
+      const badge = entry.type === "folder" ? "DIR" : entry.type === "zip" ? "ZIP" : "FILE";
+      return `<div class="entry-row"><span class="entry-type">${badge}</span><span class="entry-name">${escapeHtml(entry.name)}</span><span class="extension-count">${tr(type)}</span></div>`;
+    }).join("")
+    : `<div class="empty-state">${tr("noFolderContents")}</div>`;
+  const extensionEntries = Object.entries(data.extensions);
+  document.getElementById("extensions").innerHTML = extensionEntries.length
+    ? extensionEntries.map(([extension, count]) => `<div class="extension-row"><span>${escapeHtml(extension)}</span><span class="extension-count">${count}</span></div>`).join("")
+    : `<div class="empty-state">${tr("noExtensions")}</div>`;
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[character]));
+}
+
+async function loadFolder(path) {
+  if (!path.trim()) throw new Error(tr("errorFolder"));
+  const data = await request("/api/folder/preview", { method: "POST", body: JSON.stringify({ path }) });
+  renderFolderPreview(data);
+  await loadSettings();
+}
+
+async function loadSettings() {
+  const settings = await request("/api/settings");
+  const languageSelect = document.getElementById("language");
+  if (languageSelect && settings.language !== language) {
+    language = settings.language;
+    languageSelect.value = language;
+    applyTranslations();
+  }
+  const recent = document.getElementById("recent-folders");
+  if (recent) {
+    recent.innerHTML = `<option value="">${tr("recentFolders")}</option>` + settings.recent_folders.map((path) => `<option value="${escapeHtml(path)}">${escapeHtml(path)}</option>`).join("");
+  }
+}
+
+function renderFields(parameters = {}) {
+  const container = document.getElementById("macro-fields");
+  if (!container || !activeMacro) return;
+  container.innerHTML = fieldDefinitions[activeMacro].map((field) => {
+    const current = parameters[field.key] ?? field.default;
+    if (field.type === "checkbox") {
+      return `<label class="check-field"><input type="checkbox" data-field="${field.key}" ${current ? "checked" : ""}><span>${tr(field.label)}</span></label>`;
+    }
+    if (field.type === "select") {
+      return `<div class="field"><label for="field-${field.key}">${tr(field.label)}</label><select id="field-${field.key}" data-field="${field.key}">${field.options.map(([value, key]) => `<option value="${value}" ${current === value ? "selected" : ""}>${tr(key)}</option>`).join("")}</select></div>`;
+    }
+    return `<div class="field ${field.only ? `only-${field.only}` : ""}"><label for="field-${field.key}">${tr(field.label)}</label><input id="field-${field.key}" type="text" data-field="${field.key}" value="${escapeHtml(current)}">${field.hint ? `<div class="field-hint">${tr(field.hint)}</div>` : ""}</div>`;
+  }).join("");
+  container.querySelectorAll("[data-field]").forEach((element) => element.addEventListener("change", updateConditionalFields));
+  updateConditionalFields();
+}
+
+function updateConditionalFields() {
+  const mode = document.querySelector('[data-field="mode"]')?.value;
+  document.querySelectorAll(".only-group").forEach((element) => element.classList.toggle("hidden", mode !== "group"));
+}
+
+function readParameters() {
+  const parameters = {};
+  document.querySelectorAll("#macro-fields [data-field]").forEach((element) => {
+    parameters[element.dataset.field] = element.type === "checkbox" ? element.checked : element.value;
+  });
+  return parameters;
+}
+
+function renderTemplateChoices(state) {
+  templateState = state;
+  const select = document.getElementById("template-select");
+  if (!select) return;
+  select.innerHTML = `<option value="">${tr("chooseTemplate")}</option>` + state.templates.map((template) => `<option value="${escapeHtml(template.name)}">${escapeHtml(template.name)}</option>`).join("");
+  select.value = state.last_used || "";
+}
+
+async function loadTemplates() {
+  templateState = await request(`/api/templates/${activeMacro}`);
+  renderTemplateChoices(templateState);
+  const selected = templateState.templates.find((item) => item.name === templateState.last_used);
+  if (selected) renderFields(selected.parameters);
+}
+
+function saveWindowGeometry() {
+  const macro = new URLSearchParams(location.search).get("macro");
+  const key = macro && macroDefinitions[macro] ? macro : "main";
+  let maximized = false;
+  try { maximized = window.outerWidth >= screen.availWidth - 10 && window.outerHeight >= screen.availHeight - 10; } catch (error) { console.warn("Unable to detect window state:", error); }
+  const geometry = { x: Math.max(0, window.screenX), y: Math.max(0, window.screenY), width: window.outerWidth, height: window.outerHeight, maximized };
+  request(`/api/windows/${key}`, { method: "PUT", body: JSON.stringify({ geometry }), keepalive: true }).catch((error) => console.warn("Unable to save window geometry:", error));
+}
+
+async function restoreWindowGeometry(key) {
+  try {
+    const windows = await request("/api/windows");
+    const geometry = windows[key];
+    if (!geometry || geometry.maximized || window.opener === null && key !== "main") return;
+    if (key !== "main") window.moveTo(geometry.x, geometry.y);
+    window.resizeTo(geometry.width, geometry.height);
+  } catch (error) { console.warn("Unable to restore window geometry:", error); }
+}
+
+function renderResult(data, isRun) {
+  const panel = document.getElementById("result-panel");
+  panel.classList.remove("hidden");
+  document.getElementById("result-title").textContent = isRun ? tr("run") : tr("previewResults");
+  document.getElementById("result-summary").textContent = isRun
+    ? `${data.completed?.length || 0} ${tr("completed")}. ${data.failed?.length || 0} ${tr("failures").toLowerCase()}.`
+    : tr("previewDone");
+  const badge = document.getElementById("result-badge");
+  badge.textContent = isRun ? tr("runDone") : tr("dryRun");
+  badge.className = `badge ${isRun ? "success" : "preview"}`;
+  const blocks = [];
+  const rows = isRun ? (data.completed || []) : (data.operations || []);
+  if (rows.length) {
+    blocks.push(`<div class="result-group">${tr("operations")} · ${rows.length}</div><table class="result-table"><thead><tr><th>${tr("from")}</th><th>${tr("to")}</th><th>${tr("status")}</th></tr></thead><tbody>${rows.map((row) => `<tr><td>${escapeHtml(row.source)}</td><td>${escapeHtml(row.destination)}</td><td>${tr(row.action || "completed")}</td></tr>`).join("")}</tbody></table>`);
+  } else blocks.push(`<div class="empty-state">${tr("noMatching")}</div>`);
+  for (const [key, label] of [["ignored", "ignored"], ["conflicts", "conflicts"], ["failed", "failures"]]) {
+    const items = data[key] || [];
+    if (items.length) {
+      blocks.push(`<div class="result-group">${tr(label)} · ${items.length}</div><table class="result-table"><tbody>${items.map((item) => `<tr><td>${escapeHtml(item.source || "")}</td><td>${escapeHtml(item.destination || "")}</td><td>${escapeHtml(item.reason || "")}</td></tr>`).join("")}</tbody></table>`);
+    }
+  }
+  const generated = data.generated || [];
+  if (generated.length) blocks.push(`<div class="result-group">${tr("generated")} · ${generated.length}</div><div class="result-table">${generated.map((name) => `<div class="entry-row">${escapeHtml(name)}</div>`).join("")}</div>`);
+  if (data.removed_folders?.length) blocks.push(`<div class="result-group">${tr("removeEmpty")} · ${data.removed_folders.length}</div>`);
+  document.getElementById("result-content").innerHTML = blocks.join("");
+}
+
+async function executeAction(isRun) {
+  const path = localStorage.getItem("romforge-folder");
+  if (!path) {
+    document.getElementById("result-panel").classList.remove("hidden");
+    document.getElementById("result-content").innerHTML = `<div class="result-notice">${tr("noFolder")}</div>`;
+    return;
+  }
+  const payload = { root: path, parameters: readParameters(), conflict_policy: document.getElementById("conflict-policy").value };
+  try {
+    const result = await request(`/api/action/${activeMacro}/${isRun ? "run" : "preview"}`, { method: "POST", body: JSON.stringify(payload) });
+    renderResult(result, isRun);
+  } catch (error) {
+    document.getElementById("result-panel").classList.remove("hidden");
+    document.getElementById("result-content").innerHTML = `<div class="result-notice">${escapeHtml(error.message)}</div>`;
+  }
+}
+
+function setupHome() {
+  document.getElementById("home-view").classList.remove("hidden");
+  const pathInput = document.getElementById("folder-path");
+  const storedPath = localStorage.getItem("romforge-folder");
+  if (storedPath) pathInput.value = storedPath;
+  document.getElementById("inspect-folder").addEventListener("click", async () => {
+    const error = document.getElementById("folder-error");
+    error.classList.add("hidden");
+    try {
+      await loadFolder(pathInput.value);
+      localStorage.setItem("romforge-folder", pathInput.value.trim());
+    } catch (exception) {
+      error.textContent = exception.message;
+      error.classList.remove("hidden");
+    }
+  });
+  document.getElementById("browse-folder").addEventListener("click", async () => {
+    try {
+      const selected = await request("/api/folder/browse", { method: "POST" });
+      if (selected.path) {
+        pathInput.value = selected.path;
+        await loadFolder(selected.path);
+        localStorage.setItem("romforge-folder", selected.path);
+      }
+    } catch (error) {
+      document.getElementById("folder-error").textContent = error.message;
+      document.getElementById("folder-error").classList.remove("hidden");
+    }
+  });
+  document.getElementById("recent-folders").addEventListener("change", (event) => {
+    if (event.target.value) pathInput.value = event.target.value;
+  });
+  document.getElementById("refresh-folder").addEventListener("click", () => loadFolder(pathInput.value).catch((error) => {
+    document.getElementById("folder-error").textContent = error.message;
+    document.getElementById("folder-error").classList.remove("hidden");
+  }));
+  renderActionCards();
+  loadSettings().then(() => {
+    const activePath = localStorage.getItem("romforge-folder");
+    if (activePath) loadFolder(activePath).catch(() => {});
+  }).catch((error) => console.error("Unable to load settings:", error));
+  restoreWindowGeometry("main");
+}
+
+function setupMacro(macro) {
+  activeMacro = macro;
+  document.getElementById("macro-view").classList.remove("hidden");
+  const item = macroDefinitions[macro];
+  document.getElementById("macro-icon").textContent = item.icon;
+  document.getElementById("macro-title").textContent = item.title[language];
+  document.getElementById("macro-description").textContent = item.description[language];
+  renderFields();
+  loadTemplates().catch((error) => console.error("Unable to load templates:", error));
+  restoreWindowGeometry(macro);
+  document.getElementById("template-select").addEventListener("change", async (event) => {
+    const name = event.target.value;
+    try {
+      await request(`/api/templates/${macro}/last-used`, { method: "PUT", body: JSON.stringify({ name }) });
+      const chosen = templateState.templates.find((template) => template.name === name);
+      renderFields(chosen ? chosen.parameters : {});
+    } catch (error) { console.error("Unable to select template:", error); }
+  });
+  document.getElementById("save-template").addEventListener("click", async () => {
+    const nameInput = document.getElementById("template-name");
+    const name = nameInput.value.trim();
+    if (!name) { alert(tr("enterTemplateName")); nameInput.focus(); return; }
+    try {
+      const state = await request(`/api/templates/${macro}`, { method: "PUT", body: JSON.stringify({ name, parameters: readParameters() }) });
+      renderTemplateChoices(state);
+      document.getElementById("template-select").value = name;
+    } catch (error) { alert(error.message); }
+  });
+  document.getElementById("dry-run").addEventListener("click", () => executeAction(false));
+  document.getElementById("run-action").addEventListener("click", async () => {
+    if (!confirm(language === "it" ? "Eseguire l'operazione sui file?" : "Run this operation on your files?")) return;
+    await executeAction(true);
+  });
+}
+
+document.addEventListener("DOMContentLoaded", async () => {
+  const query = new URLSearchParams(location.search);
+  const macro = query.get("macro");
+  try {
+    const settings = await request("/api/settings");
+    language = settings.language || "en";
+    document.getElementById("language").value = language;
+  } catch (error) { console.error("Unable to load settings:", error); }
+  applyTranslations();
+  document.getElementById("language").addEventListener("change", async (event) => {
+    language = event.target.value;
+    applyTranslations();
+    await request("/api/settings", { method: "PUT", body: JSON.stringify({ language }) });
+    if (activeMacro) loadTemplates().catch((error) => console.error("Unable to load templates:", error));
+    else loadSettings().catch((error) => console.error("Unable to load settings:", error));
+  });
+  if (macro && macroDefinitions[macro]) setupMacro(macro);
+  else setupHome();
+  window.addEventListener("resize", saveWindowGeometry);
+  window.addEventListener("beforeunload", saveWindowGeometry);
+  window.setInterval(saveWindowGeometry, 5000);
+});

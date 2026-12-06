@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RomForge</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="RomForge home"><span class="brand-mark">R</span><span>RomForge</span></a>
+      <div class="toolbar">
+        <span id="folder-status" class="folder-status"></span>
+        <select id="language" aria-label="Language">
+          <option value="en">English</option>
+          <option value="it">Italiano</option>
+        </select>
+      </div>
+    </header>
+    <main>
+      <section id="home-view" class="view hidden">
+        <div class="hero">
+          <div class="eyebrow" data-i18n="workspace">LOCAL WORKSPACE</div>
+          <h1 data-i18n="heroTitle">Your ROM library, organized.</h1>
+          <p data-i18n="heroSubtitle">Preview your collection, then run safe, repeatable actions.</p>
+        </div>
+        <section class="panel folder-panel">
+          <div class="panel-heading">
+            <div><h2 data-i18n="targetFolder">Target folder</h2><p data-i18n="folderHint">Choose a ROM folder to inspect its contents.</p></div>
+          </div>
+          <div class="folder-picker">
+            <input id="folder-path" type="text" placeholder="C:\ROMs" autocomplete="off">
+            <select id="recent-folders" aria-label="Recent folders"><option value="" data-i18n="recentFolders">Recent folders</option></select>
+            <button id="browse-folder" class="button secondary" data-i18n="browse">Browse</button>
+            <button id="inspect-folder" class="button primary" data-i18n="inspect">Inspect</button>
+          </div>
+          <div id="folder-error" class="error-message hidden"></div>
+        </section>
+        <section id="folder-preview" class="preview-grid hidden">
+          <div class="panel content-panel">
+            <div class="panel-heading"><div><h2 data-i18n="contents">Folder contents</h2><p id="folder-summary"></p></div><button id="refresh-folder" class="icon-button" title="Refresh">↻</button></div>
+            <div id="entries" class="entry-list"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-heading"><div><h2 data-i18n="extensions">Extensions</h2><p data-i18n="extensionHint">Files found across this folder</p></div></div>
+            <div id="extensions" class="extension-list"></div>
+          </div>
+        </section>
+        <section class="actions-section">
+          <div class="section-title"><div><div class="eyebrow" data-i18n="toolbox">TOOLBOX</div><h2 data-i18n="actionsTitle">Choose an action</h2></div><span class="section-note" data-i18n="separateWindows">Each action opens in its own window</span></div>
+          <div id="action-cards" class="action-grid"></div>
+        </section>
+      </section>
+      <section id="macro-view" class="view hidden">
+        <div class="macro-heading">
+          <a href="/" class="back-link" data-i18n="backHome">← Home</a>
+          <div id="macro-icon" class="macro-icon"></div>
+          <div><div class="eyebrow" data-i18n="macroAction">MACRO ACTION</div><h1 id="macro-title"></h1><p id="macro-description"></p></div>
+        </div>
+        <section class="panel template-bar">
+          <div class="template-select"><label for="template-select" data-i18n="savedTemplate">Saved template</label><select id="template-select"></select></div>
+          <div class="template-save"><label for="template-name" data-i18n="templateName">Template name</label><div class="inline-field"><input id="template-name" type="text" maxlength="60" placeholder="e.g. Disc games"><button id="save-template" class="button secondary" data-i18n="saveTemplate">Save template</button></div></div>
+        </section>
+        <section class="panel macro-form-panel">
+          <div class="panel-heading"><div><h2 data-i18n="parameters">Parameters</h2><p data-i18n="parametersHint">Adjust the operation before previewing it.</p></div></div>
+          <div id="macro-fields" class="form-grid"></div>
+          <div class="macro-actions">
+            <label class="conflict-setting"><span data-i18n="conflictHandling">Name conflicts</span><select id="conflict-policy"><option value="skip" data-i18n="skipConflicts">Skip existing</option><option value="rename" data-i18n="renameConflicts">Add a number</option><option value="overwrite" data-i18n="overwriteConflicts">Overwrite</option></select></label>
+            <div class="action-buttons"><button id="dry-run" class="button secondary" data-i18n="dryRun">Dry Run</button><button id="run-action" class="button primary" data-i18n="run">Run</button></div>
+          </div>
+        </section>
+        <section id="result-panel" class="panel result-panel hidden">
+          <div class="panel-heading"><div><h2 id="result-title" data-i18n="previewResults">Preview results</h2><p id="result-summary"></p></div><span id="result-badge" class="badge"></span></div>
+          <div id="result-content"></div>
+        </section>
+      </section>
+    </main>
+    <footer><span data-i18n="localOnly">RomForge runs locally. Your ROM files are never uploaded.</span><span>RomForge <span id="version"></span></span></footer>
+  </div>
+  <script src="/assets/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# PyInstaller
+/build/
+/dist/
+
+# Runtime configuration
+/config/settings.json
+/config/windows.json
+/config/templates/*.json
+
+# Local files
+*.log
+.DS_Store
+Thumbs.db

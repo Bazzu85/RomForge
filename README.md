@@ -1,0 +1,51 @@
+# RomForge
+
+RomForge is a local web application for safely organizing ROM collections. The Python backend serves the interface on an available localhost port; ROM files remain on the computer. Every macro action has a dry-run preview, and existing files are skipped unless a different conflict policy is explicitly selected.
+
+## Requirements
+
+- Windows 10/11
+- Python 3.10 or later
+- [uv](https://docs.astral.sh/uv/)
+
+## Start the application
+
+```powershell
+uv sync
+uv run python main.py
+```
+
+The browser opens the RomForge interface. Select or browse to a ROM folder, inspect its contents and extensions, then open a macro action in its own window. The interface and saved language setting are available in English and Italian. Pass `--no-browser` to start the local server without opening a browser automatically.
+
+## Tests
+
+```powershell
+uv sync --group dev
+uv run pytest
+```
+
+Tests cover grouping patterns, flattening, M3U generation, dry-run behavior, conflict protection, unsafe ZIP paths, and verified archive creation.
+
+## Build the standalone Windows executable
+
+```powershell
+.\build.ps1
+```
+
+Or run the build command directly:
+
+```powershell
+uv sync --group dev
+uv run pyinstaller --noconfirm --clean --onefile --name RomForge --add-data "web;web" --distpath dist --workpath build main.py
+```
+
+The executable is created at `dist\RomForge.exe`. On first launch, RomForge creates a writable `config\` directory beside the executable. It stores `settings.json`, per-window geometry in `windows.json`, and macro templates under `templates\`.
+
+## Configuration and safety
+
+- The target folder and recent folder list are stored locally in the browser/configuration.
+- Each macro action has named JSON templates and restores its most recently selected template.
+- Dry Run only plans operations; it does not create, move, extract, or remove files.
+- Conflict handling defaults to **Skip existing**. **Add a number** preserves both files; **Overwrite** requires explicit selection.
+- ZIP extraction rejects archive members with absolute paths, parent traversal, or path separators that could escape the selected folder.
+- Original files are removed after ZIP creation only when enabled and after the created archive passes its integrity check.
