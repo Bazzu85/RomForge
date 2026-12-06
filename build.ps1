@@ -8,6 +8,7 @@ uv run pyinstaller `
     --onefile `
     --name RomForge `
     --add-data "$PSScriptRoot\web;web" `
+    --icon "$PSScriptRoot\assets\romforge.ico" `
     --distpath dist `
     --specpath build `
     --workpath build `
