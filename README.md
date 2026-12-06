@@ -36,7 +36,7 @@ Or run the build command directly:
 
 ```powershell
 uv sync --group dev
-uv run pyinstaller --noconfirm --clean --onefile --name RomForge --add-data "web;web" --distpath dist --workpath build main.py
+uv run pyinstaller --noconfirm --clean --onefile --name RomForge --add-data "$PWD\web;web" --distpath dist --specpath build --workpath build main.py
 ```
 
 The executable is created at `dist\RomForge.exe`. On first launch, RomForge creates a writable `config\` directory beside the executable. It stores `settings.json`, per-window geometry in `windows.json`, and macro templates under `templates\`.

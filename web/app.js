@@ -28,7 +28,7 @@ const translations = {
     pattern: "Pattern", patternHelp: "Example:  (Disc *) groups Disc 1 and Disc 2 files together.", removeEmpty: "Remove empty subfolders",
     fileExtension: "File extension", multipleOnly: "Only create playlists when there are multiple matching files",
     noMatching: "No matching operations found.", browsing: "Select a folder in the dialog.", errorFolder: "Select a valid target folder.",
-    unsafe: "Unsafe archive paths are ignored.", missingFolder: "Target folder unavailable"
+    missingFolder: "Target folder unavailable"
   },
   it: {
     workspace: "AREA DI LAVORO LOCALE", heroTitle: "La tua raccolta ROM, in ordine.", heroSubtitle: "Esamina la raccolta ed esegui operazioni sicure e ripetibili.",
@@ -51,7 +51,7 @@ const translations = {
     pattern: "Pattern", patternHelp: "Esempio:  (Disc *) raggruppa insieme i file Disc 1 e Disc 2.", removeEmpty: "Elimina le sottocartelle vuote",
     fileExtension: "Estensione file", multipleOnly: "Crea playlist solo se ci sono più file corrispondenti",
     noMatching: "Nessuna operazione corrispondente.", browsing: "Seleziona una cartella nella finestra.", errorFolder: "Seleziona una cartella di destinazione valida.",
-    unsafe: "I percorsi non sicuri negli archivi vengono ignorati.", missingFolder: "Cartella di destinazione non disponibile"
+    missingFolder: "Cartella di destinazione non disponibile"
   }
 };
 

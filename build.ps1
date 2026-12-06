@@ -7,8 +7,9 @@ uv run pyinstaller `
     --clean `
     --onefile `
     --name RomForge `
-    --add-data "web;web" `
+    --add-data "$PSScriptRoot\web;web" `
     --distpath dist `
+    --specpath build `
     --workpath build `
     main.py
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
