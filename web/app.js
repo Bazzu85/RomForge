@@ -22,9 +22,13 @@ const translations = {
     entryFolder: "folder", entryZip: "archive", entryFile: "file", create: "create", overwrite: "overwrite", rename: "rename",
     folderCount: (count) => `${count} top-level item${count === 1 ? "" : "s"}`, templateSaved: "Template saved.", enterTemplateName: "Enter a template name.",
     previewDone: "Dry run complete — no files were changed.", runDone: "Operation finished.", completed: "completed", planned: "planned",
+    loadingScan: "Scanning the target folder…", loadingAction: "Processing files…", cancelOperation: "Cancel", cancelling: "Cancelling…",
+    cancelled: "Operation cancelled.", cancelledBadge: "Cancelled",
     operations: "Operations", ignored: "Ignored", conflicts: "Conflicts", generated: "Generated", failures: "Failures",
     from: "Source", to: "Destination", status: "Status", none: "None", actionError: "Unable to complete the request.",
     unzipDestination: "Extract to", targetRoot: "Target folder", archiveFolder: "Archive-named subfolder",
+    deleteArchiveAfterExtract: "Delete ZIP after successful extraction",
+    archivesToDelete: "ZIP archives to delete after successful extraction", deletedArchives: "Deleted ZIP archives",
     archiveMode: "Archive mode", eachFile: "One ZIP per file", allFiles: "One ZIP for all files", archiveName: "Archive name",
     keepOriginals: "Keep original files", patternMode: "Pattern type", wildcard: "Wildcard", regularExpression: "Regular expression", delimiter: "Delimiter",
     pattern: "Pattern", patternHelp: "Example:  (Disc *) groups Disc 1 and Disc 2 files together.", removeEmpty: "Remove empty subfolders",
@@ -47,9 +51,13 @@ const translations = {
     entryFolder: "cartella", entryZip: "archivio", entryFile: "file", create: "creazione", overwrite: "sovrascrittura", rename: "rinomina",
     folderCount: (count) => `${count} elementi nella cartella principale`, templateSaved: "Template salvato.", enterTemplateName: "Inserisci il nome del template.",
     previewDone: "Simulazione completata: nessun file è stato modificato.", runDone: "Operazione completata.", completed: "completate", planned: "previste",
+    loadingScan: "Analisi della cartella in corso…", loadingAction: "Elaborazione dei file…", cancelOperation: "Annulla", cancelling: "Annullamento…",
+    cancelled: "Operazione annullata.", cancelledBadge: "Annullata",
     operations: "Operazioni", ignored: "Ignorati", conflicts: "Conflitti", generated: "Generati", failures: "Errori",
     from: "Origine", to: "Destinazione", status: "Stato", none: "Nessuno", actionError: "Impossibile completare la richiesta.",
     unzipDestination: "Estrai in", targetRoot: "Cartella principale", archiveFolder: "Sottocartella con nome archivio",
+    deleteArchiveAfterExtract: "Elimina lo ZIP dopo l’estrazione completata",
+    archivesToDelete: "Archivi ZIP da eliminare dopo l’estrazione", deletedArchives: "Archivi ZIP eliminati",
     archiveMode: "Modalità archivio", eachFile: "Uno ZIP per file", allFiles: "Un ZIP per tutti i file", archiveName: "Nome archivio",
     keepOriginals: "Mantieni i file originali", patternMode: "Tipo di pattern", wildcard: "Carattere jolly", regularExpression: "Espressione regolare", delimiter: "Delimitatore",
     pattern: "Pattern", patternHelp: "Esempio:  (Disc *) raggruppa insieme i file Disc 1 e Disc 2.", removeEmpty: "Elimina le sottocartelle vuote",
@@ -61,7 +69,8 @@ const translations = {
 
 const fieldDefinitions = {
   unzip: [
-    { key: "destination", label: "unzipDestination", type: "select", options: [["root", "targetRoot"], ["subfolder", "archiveFolder"]], default: "subfolder" }
+    { key: "destination", label: "unzipDestination", type: "select", options: [["root", "targetRoot"], ["subfolder", "archiveFolder"]], default: "subfolder" },
+    { key: "delete_archive_after_extract", label: "deleteArchiveAfterExtract", type: "checkbox", default: false }
   ],
   zip_files: [
     { key: "mode", label: "archiveMode", type: "select", options: [["each", "eachFile"], ["group", "allFiles"]], default: "each" },
@@ -90,6 +99,7 @@ let language = "en";
 let activeMacro = "";
 let folderPreview = null;
 let templateState = { templates: [], last_used: "" };
+let activeOperation = null;
 
 function tr(key) {
   const value = translations[language][key];
@@ -121,6 +131,56 @@ async function request(url, options = {}) {
   const data = await response.json();
   if (!response.ok) throw new Error(data.detail || tr("actionError"));
   return data;
+}
+
+async function withLoading(messageKey, operation) {
+  if (activeOperation) throw new Error(tr("actionError"));
+  const operationId = crypto.randomUUID();
+  const previousFocus = document.activeElement;
+  const overlay = document.getElementById("loading-overlay");
+  const cancelButton = document.getElementById("cancel-operation");
+  activeOperation = { id: operationId, cancelRequested: false };
+  document.querySelector(".app-shell").inert = true;
+  document.querySelector(".app-shell").setAttribute("aria-busy", "true");
+  document.body.classList.add("loading-active");
+  document.getElementById("loading-message").textContent = tr(messageKey);
+  document.getElementById("loading-error").classList.add("hidden");
+  cancelButton.disabled = false;
+  cancelButton.textContent = tr("cancelOperation");
+  overlay.classList.remove("hidden");
+  overlay.setAttribute("aria-hidden", "false");
+  cancelButton.focus();
+  try {
+    return await operation(operationId);
+  } finally {
+    activeOperation = null;
+    overlay.classList.add("hidden");
+    overlay.setAttribute("aria-hidden", "true");
+    document.querySelector(".app-shell").inert = false;
+    document.querySelector(".app-shell").removeAttribute("aria-busy");
+    document.body.classList.remove("loading-active");
+    if (previousFocus?.isConnected) previousFocus.focus();
+  }
+}
+
+async function cancelActiveOperation() {
+  if (!activeOperation || activeOperation.cancelRequested) return;
+  const operation = activeOperation;
+  const button = document.getElementById("cancel-operation");
+  operation.cancelRequested = true;
+  button.disabled = true;
+  button.textContent = tr("cancelling");
+  try {
+    await request(`/api/operations/${encodeURIComponent(operation.id)}/cancel`, { method: "POST" });
+  } catch (error) {
+    if (activeOperation !== operation) return;
+    operation.cancelRequested = false;
+    button.disabled = false;
+    button.textContent = tr("cancelOperation");
+    const message = document.getElementById("loading-error");
+    message.textContent = error.message;
+    message.classList.remove("hidden");
+  }
 }
 
 function renderActionCards() {
@@ -176,9 +236,14 @@ function escapeHtml(value) {
 
 async function loadFolder(path) {
   if (!path.trim()) throw new Error(tr("errorFolder"));
-  const data = await request("/api/folder/preview", { method: "POST", body: JSON.stringify({ path }) });
+  const data = await withLoading("loadingScan", (operation_id) => request("/api/folder/preview", {
+    method: "POST",
+    body: JSON.stringify({ path, operation_id })
+  }));
+  if (data.cancelled) return false;
   renderFolderPreview(data);
   await loadSettings();
+  return true;
 }
 
 async function loadSettings(syncExclusions = false) {
@@ -266,17 +331,22 @@ function renderResult(data, isRun) {
   const panel = document.getElementById("result-panel");
   panel.classList.remove("hidden");
   document.getElementById("result-title").textContent = isRun ? tr("run") : tr("previewResults");
-  document.getElementById("result-summary").textContent = isRun
-    ? `${data.completed?.length || 0} ${tr("completed")}. ${data.failed?.length || 0} ${tr("failures").toLowerCase()}.`
-    : tr("previewDone");
+  document.getElementById("result-summary").textContent = data.cancelled
+    ? `${tr("cancelled")} ${data.completed?.length || 0} ${tr("completed")}.`
+    : isRun
+      ? `${data.completed?.length || 0} ${tr("completed")}. ${data.failed?.length || 0} ${tr("failures").toLowerCase()}.`
+      : tr("previewDone");
   const badge = document.getElementById("result-badge");
-  badge.textContent = isRun ? tr("runDone") : tr("dryRun");
-  badge.className = `badge ${isRun ? "success" : "preview"}`;
+  badge.textContent = data.cancelled ? tr("cancelledBadge") : isRun ? tr("runDone") : tr("dryRun");
+  badge.className = `badge ${data.cancelled ? "cancelled" : isRun ? "success" : "preview"}`;
   const blocks = [];
   const rows = isRun ? (data.completed || []) : (data.operations || []);
+  if (data.cancelled) {
+    blocks.push(`<div class="result-notice">${tr("cancelled")}</div>`);
+  }
   if (rows.length) {
     blocks.push(`<div class="result-group">${tr("operations")} · ${rows.length}</div><table class="result-table"><thead><tr><th>${tr("from")}</th><th>${tr("to")}</th><th>${tr("status")}</th></tr></thead><tbody>${rows.map((row) => `<tr><td>${escapeHtml(row.source)}</td><td>${escapeHtml(row.destination)}</td><td>${tr(row.action || "completed")}</td></tr>`).join("")}</tbody></table>`);
-  } else blocks.push(`<div class="empty-state">${tr("noMatching")}</div>`);
+  } else if (!data.cancelled) blocks.push(`<div class="empty-state">${tr("noMatching")}</div>`);
   for (const [key, label] of [["ignored", "ignored"], ["conflicts", "conflicts"], ["failed", "failures"]]) {
     const items = data[key] || [];
     if (items.length) {
@@ -285,6 +355,11 @@ function renderResult(data, isRun) {
   }
   const generated = data.generated || [];
   if (generated.length) blocks.push(`<div class="result-group">${tr("generated")} · ${generated.length}</div><div class="result-table">${generated.map((name) => `<div class="entry-row">${escapeHtml(name)}</div>`).join("")}</div>`);
+  const deletedArchives = isRun ? data.deleted_archives : data.archives_to_delete;
+  if (deletedArchives?.length) {
+    const label = isRun ? "deletedArchives" : "archivesToDelete";
+    blocks.push(`<div class="result-group">${tr(label)} · ${deletedArchives.length}</div><div class="result-table">${deletedArchives.map((name) => `<div class="entry-row">${escapeHtml(name)}</div>`).join("")}</div>`);
+  }
   if (data.removed_folders?.length) blocks.push(`<div class="result-group">${tr("removeEmpty")} · ${data.removed_folders.length}</div>`);
   document.getElementById("result-content").innerHTML = blocks.join("");
 }
@@ -298,7 +373,10 @@ async function executeAction(isRun) {
   }
   const payload = { root: path, parameters: readParameters(), conflict_policy: document.getElementById("conflict-policy").value };
   try {
-    const result = await request(`/api/action/${activeMacro}/${isRun ? "run" : "preview"}`, { method: "POST", body: JSON.stringify(payload) });
+    const result = await withLoading("loadingAction", (operation_id) => request(
+      `/api/action/${activeMacro}/${isRun ? "run" : "preview"}`,
+      { method: "POST", body: JSON.stringify({ ...payload, operation_id }) }
+    ));
     renderResult(result, isRun);
   } catch (error) {
     document.getElementById("result-panel").classList.remove("hidden");
@@ -315,8 +393,9 @@ function setupHome() {
     const error = document.getElementById("folder-error");
     error.classList.add("hidden");
     try {
-      await loadFolder(pathInput.value);
-      localStorage.setItem("romforge-folder", pathInput.value.trim());
+      if (await loadFolder(pathInput.value)) {
+        localStorage.setItem("romforge-folder", pathInput.value.trim());
+      }
     } catch (exception) {
       error.textContent = exception.message;
       error.classList.remove("hidden");
@@ -327,8 +406,7 @@ function setupHome() {
       const selected = await request("/api/folder/browse", { method: "POST" });
       if (selected.path) {
         pathInput.value = selected.path;
-        await loadFolder(selected.path);
-        localStorage.setItem("romforge-folder", selected.path);
+        if (await loadFolder(selected.path)) localStorage.setItem("romforge-folder", selected.path);
       }
     } catch (error) {
       document.getElementById("folder-error").textContent = error.message;
@@ -407,6 +485,13 @@ function setupMacro(macro) {
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
+  document.getElementById("cancel-operation").addEventListener("click", cancelActiveOperation);
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && activeOperation) {
+      event.preventDefault();
+      cancelActiveOperation();
+    }
+  });
   const query = new URLSearchParams(location.search);
   const macro = query.get("macro");
   try {

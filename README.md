@@ -24,7 +24,7 @@ uv sync --group dev
 uv run pytest
 ```
 
-Tests cover grouping patterns, flattening, M3U generation, dry-run behavior, conflict protection, unsafe ZIP paths, and verified archive creation.
+Tests cover grouping patterns, flattening, M3U generation, dry-run behavior, conflict protection, unsafe ZIP paths, verified archive creation, and operation cancellation.
 
 ## Build the standalone Windows executable
 
@@ -48,6 +48,8 @@ The executable is created at `dist\RomForge.exe`. On first launch, RomForge crea
 - Exclusions apply to the folder preview and all macro actions, including files inside ZIP archives. Excluded directories are pruned from recursive scans.
 - Each macro action has named JSON templates and restores its most recently selected template.
 - Dry Run only plans operations; it does not create, move, extract, or remove files.
+- Long folder scans and macro actions show a blocking, cancellable loading overlay. Run reports completed work if cancelled; in-progress ZIP writes and extractions use temporary files so cancellation does not leave partial outputs.
 - Conflict handling defaults to **Skip existing**. **Add a number** preserves both files; **Overwrite** requires explicit selection.
 - ZIP extraction rejects archive members with absolute paths, parent traversal, or path separators that could escape the selected folder.
+- ZIP extraction can optionally delete an archive after extraction. The archive is kept if any member is ignored, conflicts, or fails to extract.
 - Original files are removed after ZIP creation only when enabled and after the created archive passes its integrity check.
