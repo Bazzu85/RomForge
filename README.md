@@ -44,6 +44,8 @@ The executable is created at `dist\RomForge.exe`. On first launch, RomForge crea
 ## Configuration and safety
 
 - The target folder and recent folder list are stored locally in the browser/configuration.
+- Global scan exclusions can be configured from the home-page folder panel, one glob pattern per line. A pattern without path separators matches a file or folder name at any depth (for example `*.tmp` or `cache`); relative patterns support `**` (for example `**/cache/**`). Absolute paths and parent-directory traversal patterns are rejected.
+- Exclusions apply to the folder preview and all macro actions, including files inside ZIP archives. Excluded directories are pruned from recursive scans.
 - Each macro action has named JSON templates and restores its most recently selected template.
 - Dry Run only plans operations; it does not create, move, extract, or remove files.
 - Conflict handling defaults to **Skip existing**. **Add a number** preserves both files; **Overwrite** requires explicit selection.

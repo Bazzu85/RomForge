@@ -10,6 +10,8 @@ const translations = {
   en: {
     workspace: "LOCAL WORKSPACE", heroTitle: "Your ROM library, organized.", heroSubtitle: "Preview your collection, then run safe, repeatable actions.",
     targetFolder: "Target folder", folderHint: "Choose a ROM folder to inspect its contents.", recentFolders: "Recent folders", browse: "Browse", inspect: "Inspect",
+    exclusionTitle: "Scan exclusions", exclusionLabel: "One glob pattern per line", exclusionHint: "Patterns apply to folder preview and all actions. Names match at any depth; use **/Folder/** for paths.",
+    exclusionPlaceholder: ".DS_Store\nThumbs.db\ncache\n*.tmp", saveExclusions: "Save exclusions", exclusionsSaved: "Exclusions saved and applied.",
     contents: "Folder contents", extensions: "Extensions", extensionHint: "Files found across this folder", toolbox: "TOOLBOX", actionsTitle: "Choose an action",
     separateWindows: "Each action opens in its own window", openAction: "Open action →", backHome: "← Home", macroAction: "MACRO ACTION",
     savedTemplate: "Saved template", chooseTemplate: "Choose a template", templateName: "Template name", saveTemplate: "Save template",
@@ -33,6 +35,8 @@ const translations = {
   it: {
     workspace: "AREA DI LAVORO LOCALE", heroTitle: "La tua raccolta ROM, in ordine.", heroSubtitle: "Esamina la raccolta ed esegui operazioni sicure e ripetibili.",
     targetFolder: "Cartella di destinazione", folderHint: "Scegli una cartella ROM per visualizzarne il contenuto.", recentFolders: "Cartelle recenti", browse: "Sfoglia", inspect: "Esamina",
+    exclusionTitle: "Esclusioni scansione", exclusionLabel: "Un pattern glob per riga", exclusionHint: "I pattern si applicano all’anteprima e a tutte le azioni. I nomi valgono a ogni livello; usa **/Cartella/** per i percorsi.",
+    exclusionPlaceholder: ".DS_Store\nThumbs.db\ncache\n*.tmp", saveExclusions: "Salva esclusioni", exclusionsSaved: "Esclusioni salvate e applicate.",
     contents: "Contenuto cartella", extensions: "Estensioni", extensionHint: "File trovati nella cartella", toolbox: "STRUMENTI", actionsTitle: "Scegli un'azione",
     separateWindows: "Ogni azione si apre in una finestra separata", openAction: "Apri azione →", backHome: "← Home", macroAction: "AZIONE MACRO",
     savedTemplate: "Template salvato", chooseTemplate: "Scegli un template", templateName: "Nome template", saveTemplate: "Salva template",
@@ -98,6 +102,9 @@ function applyTranslations() {
     const key = element.dataset.i18n;
     const value = translations[language][key];
     if (typeof value === "string") element.textContent = value;
+  });
+  document.querySelectorAll("[data-i18n-placeholder]").forEach((element) => {
+    element.placeholder = translations[language][element.dataset.i18nPlaceholder] || "";
   });
   if (!activeMacro) renderActionCards();
   if (activeMacro) {
@@ -174,7 +181,7 @@ async function loadFolder(path) {
   await loadSettings();
 }
 
-async function loadSettings() {
+async function loadSettings(syncExclusions = false) {
   const settings = await request("/api/settings");
   const languageSelect = document.getElementById("language");
   if (languageSelect && settings.language !== language) {
@@ -185,6 +192,9 @@ async function loadSettings() {
   const recent = document.getElementById("recent-folders");
   if (recent) {
     recent.innerHTML = `<option value="">${tr("recentFolders")}</option>` + settings.recent_folders.map((path) => `<option value="${escapeHtml(path)}">${escapeHtml(path)}</option>`).join("");
+  }
+  if (syncExclusions) {
+    document.getElementById("exclude-patterns").value = settings.exclude_patterns.join("\n");
   }
 }
 
@@ -332,8 +342,29 @@ function setupHome() {
     document.getElementById("folder-error").textContent = error.message;
     document.getElementById("folder-error").classList.remove("hidden");
   }));
+  document.getElementById("save-exclusions").addEventListener("click", async () => {
+    const status = document.getElementById("exclusion-status");
+    const patterns = document.getElementById("exclude-patterns").value
+      .split(/\r?\n/)
+      .map((pattern) => pattern.trim())
+      .filter(Boolean);
+    status.classList.remove("error");
+    try {
+      const settings = await request("/api/settings", {
+        method: "PUT",
+        body: JSON.stringify({ language, exclude_patterns: patterns })
+      });
+      document.getElementById("exclude-patterns").value = settings.exclude_patterns.join("\n");
+      status.textContent = tr("exclusionsSaved");
+      const path = localStorage.getItem("romforge-folder");
+      if (path) await loadFolder(path);
+    } catch (error) {
+      status.classList.add("error");
+      status.textContent = error.message;
+    }
+  });
   renderActionCards();
-  loadSettings().then(() => {
+  loadSettings(true).then(() => {
     const activePath = localStorage.getItem("romforge-folder");
     if (activePath) loadFolder(activePath).catch(() => {});
   }).catch((error) => console.error("Unable to load settings:", error));

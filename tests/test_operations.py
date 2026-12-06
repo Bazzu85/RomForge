@@ -1,7 +1,7 @@
 import zipfile
 from pathlib import Path
 
-from core.operations import plan_action, run_action
+from core.operations import plan_action, preview_folder, run_action
 
 
 def test_group_files_using_disc_wildcard(tmp_path):
@@ -124,3 +124,68 @@ def test_comma_in_filename_is_preserved_in_zip_and_playlist(tmp_path):
         assert archive.namelist() == [source.name]
     assert playlist_result["completed"]
     assert (game / "Collection.m3u").read_text(encoding="utf-8") == "game, disc 1.chd\n"
+
+
+def test_global_exclusions_apply_to_preview_and_actions(tmp_path):
+    excluded_cache = tmp_path / "cache"
+    excluded_cache.mkdir()
+    (excluded_cache / "cached.chd").touch()
+    game = tmp_path / "Game"
+    private = game / "private"
+    private.mkdir(parents=True)
+    (private / "secret.chd").touch()
+    (game / "Disc 1.chd").touch()
+    (game / "Disc 2.chd").touch()
+    (tmp_path / "backup.tmp").touch()
+    (tmp_path / "keep.iso").touch()
+    patterns = ["cache", "*.tmp", "**/private/**", "Game/Disc 2.chd"]
+
+    preview = preview_folder(tmp_path, patterns)
+    zip_plan = plan_action(
+        tmp_path, "zip_files", {"mode": "group"}, excluded_patterns=patterns
+    )
+    flatten_plan = plan_action(
+        tmp_path, "flatten_subfolders", excluded_patterns=patterns
+    )
+    playlist_plan = plan_action(
+        tmp_path,
+        "create_m3u",
+        {"extension": ".chd", "multiple_only": True},
+        excluded_patterns=patterns,
+    )
+
+    assert [entry["name"] for entry in preview["entries"]] == ["Game", "keep.iso"]
+    assert preview["extensions"] == {".chd": 1, ".iso": 1}
+    assert zip_plan["operations"][0]["source"] == "keep.iso"
+    assert [item["source"] for item in zip_plan["ignored"]] == ["backup.tmp"]
+    assert [item["source"] for item in flatten_plan["operations"]] == [
+        str(Path("Game") / "Disc 1.chd")
+    ]
+    assert playlist_plan["generated"] == []
+    assert playlist_plan["ignored"][0]["reason"] == "Only one matching file"
+
+
+def test_unzip_exclusions_skip_archives_and_members(tmp_path):
+    archive_path = tmp_path / "bundle.zip"
+    with zipfile.ZipFile(archive_path, "w") as archive:
+        archive.writestr("keep.rom", b"keep")
+        archive.writestr("cache/drop.rom", b"drop")
+
+    preview = plan_action(
+        tmp_path,
+        "unzip",
+        {"destination": "root"},
+        excluded_patterns=["cache/**"],
+    )
+
+    assert [item["source"] for item in preview["operations"]] == ["bundle.zip:keep.rom"]
+    assert preview["ignored"][0]["reason"] == "Excluded by scan pattern"
+
+    (tmp_path / "ignored.zip").touch()
+    excluded_archive = plan_action(
+        tmp_path,
+        "unzip",
+        {"destination": "root"},
+        excluded_patterns=["ignored.zip"],
+    )
+    assert [item["source"] for item in excluded_archive["ignored"]] == ["ignored.zip"]

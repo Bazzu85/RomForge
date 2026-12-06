@@ -1,3 +1,5 @@
+import pytest
+
 from config_manager import ConfigManager
 
 
@@ -25,3 +27,22 @@ def test_window_geometry_is_stored_per_window(tmp_path):
     windows = manager.windows()
     assert windows["main"]["width"] == 1200
     assert windows["unzip"]["x"] == 150
+
+
+def test_exclusion_patterns_are_persisted_and_reject_parent_paths(tmp_path):
+    manager = ConfigManager(tmp_path)
+
+    settings = manager.save_settings(
+        {
+            "language": "it",
+            "recent_folders": [],
+            "exclude_patterns": [" *.tmp ", "cache/**"],
+        }
+    )
+
+    assert settings["exclude_patterns"] == ["*.tmp", "cache/**"]
+    assert manager.settings()["exclude_patterns"] == ["*.tmp", "cache/**"]
+    with pytest.raises(ValueError, match="relative"):
+        manager.save_settings(
+            {"language": "en", "recent_folders": [], "exclude_patterns": ["../outside"]}
+        )

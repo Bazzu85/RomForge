@@ -36,6 +36,18 @@
             <button id="browse-folder" class="button secondary" data-i18n="browse">Browse</button>
             <button id="inspect-folder" class="button primary" data-i18n="inspect">Inspect</button>
           </div>
+          <details class="exclusion-settings">
+            <summary data-i18n="exclusionTitle">Scan exclusions</summary>
+            <div class="exclusion-body">
+              <label for="exclude-patterns" data-i18n="exclusionLabel">Patterns</label>
+              <p data-i18n="exclusionHint">One glob pattern per line. Patterns apply to folder preview and all actions.</p>
+              <div class="exclusion-fields">
+                <textarea id="exclude-patterns" rows="3" data-i18n-placeholder="exclusionPlaceholder"></textarea>
+                <button id="save-exclusions" class="button secondary" data-i18n="saveExclusions">Save exclusions</button>
+              </div>
+              <div id="exclusion-status" class="exclusion-status" aria-live="polite"></div>
+            </div>
+          </details>
           <div id="folder-error" class="error-message hidden"></div>
         </section>
         <section id="folder-preview" class="preview-grid hidden">

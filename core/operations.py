@@ -1,8 +1,11 @@
+import os
 import re
 import shutil
 import zipfile
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, Iterator
+
+from core.exclusions import is_excluded, normalize_exclusion_patterns
 
 
 class OperationError(ValueError):
@@ -45,15 +48,46 @@ def _destination(path: Path, policy: str, planned: set[Path]) -> tuple[Path | No
         index += 1
 
 
-def preview_folder(root: str | Path) -> dict[str, Any]:
+def _walk_entries(
+    root: Path, excluded_patterns: list[str]
+) -> Iterator[tuple[list[Path], list[Path]]]:
+    for current, directory_names, file_names in os.walk(root, topdown=True):
+        current_path = Path(current)
+        directory_names[:] = sorted(
+            (
+                name
+                for name in directory_names
+                if not (current_path / name).is_symlink()
+                and not is_excluded((current_path / name).relative_to(root), excluded_patterns)
+            ),
+            key=str.casefold,
+        )
+        files = sorted(
+            (
+                current_path / name
+                for name in file_names
+                if not is_excluded((current_path / name).relative_to(root), excluded_patterns)
+            ),
+            key=lambda path: path.name.casefold(),
+        )
+        directories = [current_path / name for name in directory_names]
+        yield directories, files
+
+
+def preview_folder(
+    root: str | Path, excluded_patterns: list[str] | None = None
+) -> dict[str, Any]:
     folder = _root_path(root)
+    patterns = normalize_exclusion_patterns(excluded_patterns)
     entries: list[dict[str, str]] = []
     extensions: dict[str, int] = {}
     for path in sorted(folder.iterdir(), key=lambda item: item.name.casefold()):
+        if is_excluded(path.name, patterns):
+            continue
         kind = "folder" if path.is_dir() else "zip" if path.suffix.casefold() == ".zip" else "file"
         entries.append({"name": path.name, "type": kind})
-    for path in folder.rglob("*"):
-        if path.is_file():
+    for _, files in _walk_entries(folder, patterns):
+        for path in files:
             extension = path.suffix.casefold() or "(no extension)"
             extensions[extension] = extensions.get(extension, 0) + 1
     return {
@@ -63,7 +97,9 @@ def preview_folder(root: str | Path) -> dict[str, Any]:
     }
 
 
-def _plan_unzip(root: Path, parameters: dict[str, Any], policy: str) -> dict[str, Any]:
+def _plan_unzip(
+    root: Path, parameters: dict[str, Any], policy: str, excluded_patterns: list[str]
+) -> dict[str, Any]:
     destination_mode = parameters.get("destination", "subfolder")
     if destination_mode not in {"root", "subfolder"}:
         raise OperationError("Invalid extraction destination")
@@ -72,6 +108,9 @@ def _plan_unzip(root: Path, parameters: dict[str, Any], policy: str) -> dict[str
     ignored: list[dict[str, str]] = []
     conflicts: list[dict[str, str]] = []
     for archive in sorted(root.glob("*.zip"), key=lambda item: item.name.casefold()):
+        if is_excluded(archive.name, excluded_patterns):
+            ignored.append({"source": archive.name, "reason": "Excluded by scan pattern"})
+            continue
         target = root if destination_mode == "root" else root / archive.stem
         try:
             with zipfile.ZipFile(archive) as source:
@@ -90,6 +129,11 @@ def _plan_unzip(root: Path, parameters: dict[str, Any], policy: str) -> dict[str
             if not _inside_root(root, destination):
                 ignored.append({"source": f"{archive.name}:{member.filename}", "reason": "Unsafe archive path"})
                 continue
+            if is_excluded(destination.relative_to(root), excluded_patterns):
+                ignored.append(
+                    {"source": f"{archive.name}:{member.filename}", "reason": "Excluded by scan pattern"}
+                )
+                continue
             final, action = _destination(destination, policy, planned)
             if action == "conflict":
                 conflicts.append({"source": f"{archive.name}:{member.filename}", "destination": str(destination)})
@@ -104,22 +148,37 @@ def _plan_unzip(root: Path, parameters: dict[str, Any], policy: str) -> dict[str
     return {"operations": operations, "ignored": ignored, "conflicts": conflicts, "generated": []}
 
 
-def _source_files(root: Path) -> list[Path]:
+def _source_files(root: Path, excluded_patterns: list[str]) -> list[Path]:
     return sorted(
-        (path for path in root.iterdir() if path.is_file() and path.suffix.casefold() != ".zip"),
+        (
+            path
+            for path in root.iterdir()
+            if path.is_file()
+            and path.suffix.casefold() != ".zip"
+            and not is_excluded(path.name, excluded_patterns)
+        ),
         key=lambda item: item.name.casefold(),
     )
 
 
-def _plan_zip(root: Path, parameters: dict[str, Any], policy: str) -> dict[str, Any]:
+def _plan_zip(
+    root: Path, parameters: dict[str, Any], policy: str, excluded_patterns: list[str]
+) -> dict[str, Any]:
     mode = parameters.get("mode", "each")
     if mode not in {"each", "group"}:
         raise OperationError("Invalid archive mode")
-    sources = _source_files(root)
+    all_sources = [
+        path for path in root.iterdir() if path.is_file() and path.suffix.casefold() != ".zip"
+    ]
+    sources = _source_files(root, excluded_patterns)
     groups = [[source] for source in sources] if mode == "each" else ([sources] if sources else [])
     planned: set[Path] = set()
     operations: list[dict[str, str]] = []
-    ignored: list[dict[str, str]] = []
+    ignored = [
+        {"source": path.name, "reason": "Excluded by scan pattern"}
+        for path in all_sources
+        if is_excluded(path.name, excluded_patterns)
+    ]
     conflicts: list[dict[str, str]] = []
     generated: list[str] = []
     for group in groups:
@@ -162,11 +221,14 @@ def _group_name(filename: str, pattern: str, mode: str) -> str | None:
     raise OperationError("Invalid pattern mode")
 
 
-def _plan_group(root: Path, parameters: dict[str, Any], policy: str) -> dict[str, Any]:
+def _plan_group(
+    root: Path, parameters: dict[str, Any], policy: str, excluded_patterns: list[str]
+) -> dict[str, Any]:
     pattern = str(parameters.get("pattern", " (Disc *)"))
     mode = parameters.get("pattern_mode", "wildcard")
     groups: dict[str, list[Path]] = {}
-    for path in _source_files(root):
+    sources = _source_files(root, excluded_patterns)
+    for path in sources:
         group_name = _group_name(path.name, pattern, mode)
         if group_name:
             groups.setdefault(group_name, []).append(path)
@@ -192,7 +254,7 @@ def _plan_group(root: Path, parameters: dict[str, Any], policy: str) -> dict[str
             )
     ignored = [
         {"source": path.name, "reason": "Does not match pattern"}
-        for path in _source_files(root)
+        for path in sources
         if _group_name(path.name, pattern, mode) is None
     ]
     return {
@@ -203,35 +265,35 @@ def _plan_group(root: Path, parameters: dict[str, Any], policy: str) -> dict[str
     }
 
 
-def _plan_flatten(root: Path, parameters: dict[str, Any], policy: str) -> dict[str, Any]:
+def _plan_flatten(
+    root: Path, parameters: dict[str, Any], policy: str, excluded_patterns: list[str]
+) -> dict[str, Any]:
     operations: list[dict[str, str]] = []
     ignored: list[dict[str, str]] = []
     conflicts: list[dict[str, str]] = []
     planned: set[Path] = set()
     empty_folders: list[str] = []
-    for path in sorted(root.rglob("*"), key=lambda item: str(item).casefold()):
-        if path.is_symlink() or not path.is_file() or path.parent == root:
-            continue
-        destination, action = _destination(root / path.name, policy, planned)
-        if action == "conflict":
-            conflicts.append({"source": str(path.relative_to(root)), "destination": path.name})
-            continue
-        operations.append(
-            {
-                "source": str(path.relative_to(root)),
-                "destination": destination.name,
-                "action": action,
-            }
-        )
+    directories: list[Path] = []
+    for current_directories, files in _walk_entries(root, excluded_patterns):
+        directories.extend(current_directories)
+        for path in files:
+            if path.is_symlink() or path.parent == root:
+                continue
+            destination, action = _destination(root / path.name, policy, planned)
+            if action == "conflict":
+                conflicts.append({"source": str(path.relative_to(root)), "destination": path.name})
+                continue
+            operations.append(
+                {
+                    "source": str(path.relative_to(root)),
+                    "destination": destination.name,
+                    "action": action,
+                }
+            )
     if parameters.get("remove_empty_folders", True):
         moving_files = {root / item["source"] for item in operations}
         removable_directories: set[Path] = set()
-        directories = sorted(
-            (path for path in root.rglob("*") if path.is_dir() and not path.is_symlink()),
-            key=lambda item: len(item.parts),
-            reverse=True,
-        )
-        for path in directories:
+        for path in sorted(directories, key=lambda item: len(item.parts), reverse=True):
             children = list(path.iterdir())
             if all(
                 (child.is_file() and child in moving_files)
@@ -249,14 +311,23 @@ def _plan_flatten(root: Path, parameters: dict[str, Any], policy: str) -> dict[s
     }
 
 
-def _plan_m3u(root: Path, parameters: dict[str, Any], policy: str) -> dict[str, Any]:
+def _plan_m3u(
+    root: Path, parameters: dict[str, Any], policy: str, excluded_patterns: list[str]
+) -> dict[str, Any]:
     extension = str(parameters.get("extension", ".chd")).strip().casefold()
     if not extension.startswith("."):
         extension = f".{extension}"
     if extension in {".", ".."} or "/" in extension or "\\" in extension:
         raise OperationError("Invalid file extension")
     multiple_only = bool(parameters.get("multiple_only", True))
-    folders = sorted((path for path in root.iterdir() if path.is_dir()), key=lambda item: item.name.casefold())
+    folders = sorted(
+        (
+            path
+            for path in root.iterdir()
+            if path.is_dir() and not is_excluded(path.name, excluded_patterns)
+        ),
+        key=lambda item: item.name.casefold(),
+    )
     planned: set[Path] = set()
     operations: list[dict[str, str]] = []
     ignored: list[dict[str, str]] = []
@@ -264,7 +335,13 @@ def _plan_m3u(root: Path, parameters: dict[str, Any], policy: str) -> dict[str, 
     generated: list[str] = []
     for folder in folders:
         files = sorted(
-            (path for path in folder.iterdir() if path.is_file() and path.suffix.casefold() == extension),
+            (
+                path
+                for path in folder.iterdir()
+                if path.is_file()
+                and path.suffix.casefold() == extension
+                and not is_excluded(path.relative_to(root), excluded_patterns)
+            ),
             key=lambda item: item.name.casefold(),
         )
         if not files:
@@ -299,22 +376,32 @@ PLANNERS = {
 
 
 def plan_action(
-    root: str | Path, action: str, parameters: dict[str, Any] | None = None, conflict_policy: str = "skip"
+    root: str | Path,
+    action: str,
+    parameters: dict[str, Any] | None = None,
+    conflict_policy: str = "skip",
+    excluded_patterns: list[str] | None = None,
 ) -> dict[str, Any]:
     folder = _root_path(root)
+    patterns = normalize_exclusion_patterns(excluded_patterns)
     try:
         planner = PLANNERS[action]
     except KeyError as error:
         raise OperationError("Unknown action") from error
-    return planner(folder, parameters or {}, conflict_policy)
+    return planner(folder, parameters or {}, conflict_policy, patterns)
 
 
 def run_action(
-    root: str | Path, action: str, parameters: dict[str, Any] | None = None, conflict_policy: str = "skip"
+    root: str | Path,
+    action: str,
+    parameters: dict[str, Any] | None = None,
+    conflict_policy: str = "skip",
+    excluded_patterns: list[str] | None = None,
 ) -> dict[str, Any]:
     folder = _root_path(root)
     options = parameters or {}
-    plan = plan_action(folder, action, options, conflict_policy)
+    patterns = normalize_exclusion_patterns(excluded_patterns)
+    plan = plan_action(folder, action, options, conflict_policy, patterns)
     completed: list[dict[str, str]] = []
     failed: list[dict[str, str]] = []
     for item in plan["operations"]:

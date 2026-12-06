@@ -7,6 +7,8 @@ from pathlib import Path
 from threading import RLock
 from typing import Any
 
+from core.exclusions import normalize_exclusion_patterns
+
 logger = logging.getLogger(__name__)
 
 
@@ -31,7 +33,7 @@ class ConfigManager:
         self._lock = RLock()
         self._ensure_json(
             self.directory / "settings.json",
-            {"language": "en", "recent_folders": []},
+            {"language": "en", "recent_folders": [], "exclude_patterns": []},
         )
         self._ensure_json(self.directory / "windows.json", {})
 
@@ -60,6 +62,14 @@ class ConfigManager:
         value = self.read("settings.json", {})
         value.setdefault("language", "en")
         value.setdefault("recent_folders", [])
+        if "exclude_patterns" not in value:
+            value["exclude_patterns"] = []
+            self.write("settings.json", value)
+        try:
+            value["exclude_patterns"] = normalize_exclusion_patterns(value.get("exclude_patterns", []))
+        except ValueError as error:
+            logger.warning("Ignoring invalid exclusion patterns in settings.json: %s", error)
+            value["exclude_patterns"] = []
         return value
 
     def save_settings(self, value: dict[str, Any]) -> dict[str, Any]:
@@ -69,7 +79,12 @@ class ConfigManager:
         recent = value.get("recent_folders", [])
         if not isinstance(recent, list) or not all(isinstance(item, str) for item in recent):
             raise ValueError("Invalid recent folders")
-        value = {"language": language, "recent_folders": recent[:10]}
+        excluded_patterns = normalize_exclusion_patterns(value.get("exclude_patterns", []))
+        value = {
+            "language": language,
+            "recent_folders": recent[:10],
+            "exclude_patterns": excluded_patterns,
+        }
         self.write("settings.json", value)
         return value
 
@@ -125,6 +140,7 @@ class ConfigManager:
         state = {"templates": templates, "last_used": name}
         self.write(f"templates/{macro}.json", state)
         return state
+
     def use_template(self, macro: str, name: str) -> dict[str, Any]:
         state = self.templates(macro)
         if name and not any(item.get("name") == name for item in state["templates"]):

@@ -20,6 +20,7 @@ app.mount("/assets", StaticFiles(directory=web_directory), name="assets")
 
 class SettingsPayload(BaseModel):
     language: str
+    exclude_patterns: list[str] | None = None
 
 
 class FolderPayload(BaseModel):
@@ -56,6 +57,8 @@ def put_settings(payload: SettingsPayload) -> dict[str, Any]:
     try:
         current = config.settings()
         current["language"] = payload.language
+        if payload.exclude_patterns is not None:
+            current["exclude_patterns"] = payload.exclude_patterns
         return config.save_settings(current)
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
@@ -115,7 +118,7 @@ def browse_folder() -> dict[str, str]:
 def folder_preview(payload: FolderPayload) -> dict[str, Any]:
     try:
         folder = Path(payload.path).expanduser().resolve()
-        result = preview_folder(folder)
+        result = preview_folder(folder, config.settings()["exclude_patterns"])
         config.add_recent_folder(str(folder))
         return result
     except (OperationError, OSError) as error:
@@ -125,7 +128,13 @@ def folder_preview(payload: FolderPayload) -> dict[str, Any]:
 @app.post("/api/action/{action}/preview")
 def action_preview(action: str, payload: ActionPayload) -> dict[str, Any]:
     try:
-        return plan_action(payload.root, action, payload.parameters, payload.conflict_policy)
+        return plan_action(
+            payload.root,
+            action,
+            payload.parameters,
+            payload.conflict_policy,
+            config.settings()["exclude_patterns"],
+        )
     except (OperationError, OSError) as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
 
@@ -133,6 +142,12 @@ def action_preview(action: str, payload: ActionPayload) -> dict[str, Any]:
 @app.post("/api/action/{action}/run")
 def action_run(action: str, payload: ActionPayload) -> dict[str, Any]:
     try:
-        return run_action(payload.root, action, payload.parameters, payload.conflict_policy)
+        return run_action(
+            payload.root,
+            action,
+            payload.parameters,
+            payload.conflict_policy,
+            config.settings()["exclude_patterns"],
+        )
     except (OperationError, OSError) as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
