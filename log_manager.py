@@ -1,6 +1,7 @@
 import logging
 from datetime import datetime
 from pathlib import Path
+from typing import TextIO
 
 
 LOG_LEVELS = {
@@ -18,13 +19,13 @@ class DailyFileHandler(logging.Handler):
         self.directory = directory
         self.directory.mkdir(parents=True, exist_ok=True)
         self._current_day = ""
-        self._stream = None
+        self._stream: TextIO | None = None
 
     def emit(self, record: logging.LogRecord) -> None:
         try:
             day = datetime.fromtimestamp(record.created).strftime("%Y-%m-%d")
-            if day != self._current_day:
-                if self._stream:
+            if day != self._current_day or self._stream is None or self._stream.closed:
+                if self._stream is not None:
                     self._stream.close()
                 path = self.directory / f"romforge-{day}.log"
                 self._stream = path.open("a", encoding="utf-8")
@@ -37,12 +38,13 @@ class DailyFileHandler(logging.Handler):
     def close(self) -> None:
         self.acquire()
         try:
-            if self._stream:
-                self._stream.close()
-                self._stream = None
+            stream, self._stream = self._stream, None
+            self._current_day = ""
+            if stream is not None:
+                stream.close()
         finally:
             self.release()
-        super().close()
+            super().close()
 
 
 class LogManager:

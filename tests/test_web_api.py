@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 import logging
 import threading
 import uuid
@@ -8,6 +9,25 @@ from fastapi.testclient import TestClient
 import web.app as web_app
 from config_manager import ConfigManager
 from core.operations import OperationCancelled
+from log_manager import LogManager
+
+
+def test_debug_level_records_api_request_details(tmp_path, monkeypatch):
+    logger = logging.getLogger(f"romforge.test.web.{uuid.uuid4()}")
+    manager = LogManager(tmp_path, "DEBUG", logger)
+    monkeypatch.setattr(web_app, "logger", logger)
+    monkeypatch.setattr(web_app, "config", ConfigManager(tmp_path / "config"))
+
+    try:
+        response = TestClient(web_app.app).get("/api/settings")
+    finally:
+        manager.close()
+
+    log_path = tmp_path / f"romforge-{datetime.now():%Y-%m-%d}.log"
+    contents = log_path.read_text(encoding="utf-8")
+    assert response.status_code == 200
+    assert "DEBUG romforge.test.web." in contents
+    assert "Received GET /api/settings" in contents
 
 
 def test_log_level_setting_updates_config_and_active_logger(tmp_path, monkeypatch):

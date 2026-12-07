@@ -50,3 +50,18 @@ def test_daily_handler_writes_to_a_new_file_after_the_date_changes(tmp_path):
     today_log = tmp_path / f"romforge-{today:%Y-%m-%d}.log"
     assert yesterday_log.read_text(encoding="utf-8").endswith("yesterday\n")
     assert today_log.read_text(encoding="utf-8").endswith("today\n")
+
+
+def test_debug_logging_reopens_the_stream_after_an_external_close(tmp_path):
+    logger = logging.getLogger(f"romforge.test.{uuid.uuid4()}")
+    manager = LogManager(tmp_path, "DEBUG", logger)
+
+    manager.logger.debug("debug before external close")
+    manager.handler.close()
+    manager.logger.debug("debug after external close")
+    manager.close()
+
+    log_path = tmp_path / f"romforge-{datetime.now():%Y-%m-%d}.log"
+    contents = log_path.read_text(encoding="utf-8")
+    assert "debug before external close" in contents
+    assert "debug after external close" in contents

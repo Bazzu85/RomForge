@@ -27,8 +27,9 @@ from core.operations import (
 
 
 app = FastAPI(title="RomForge")
+log_manager = LogManager(application_directory() / "logs")
 config = ConfigManager()
-log_manager = LogManager(application_directory() / "logs", config.settings()["log_level"])
+log_manager.set_level(config.settings()["log_level"])
 logger = logging.getLogger("romforge.web")
 web_directory = resource_directory() / "web"
 app.mount("/assets", StaticFiles(directory=web_directory), name="assets")
@@ -80,13 +81,20 @@ class SelectionPayload(BaseModel):
 @app.middleware("http")
 async def log_api_requests(request, call_next):
     started_at = time.perf_counter()
+    path = request.url.path
+    log_request = (
+        path.startswith("/api/")
+        and not path.startswith("/api/windows/")
+        and not path.endswith("/progress")
+    )
+    if log_request:
+        logger.debug("Received %s %s", request.method, path)
     try:
         response = await call_next(request)
     except Exception:
         logger.exception("Unhandled request error: %s %s", request.method, request.url.path)
         raise
-    path = request.url.path
-    if path.startswith("/api/") and not path.startswith("/api/windows/") and not path.endswith("/progress"):
+    if log_request:
         status = response.status_code
         level = logging.ERROR if status >= 500 else logging.WARNING if status >= 400 else logging.INFO
         duration_ms = (time.perf_counter() - started_at) * 1000
@@ -149,6 +157,10 @@ def put_settings(payload: SettingsPayload) -> dict[str, Any]:
             current["log_level"] = payload.log_level
         settings = config.save_settings(current)
         log_manager.set_level(settings["log_level"])
+        if payload.log_level is not None:
+            logger.info("Log level changed to %s", settings["log_level"])
+            if settings["log_level"] == "DEBUG":
+                logger.debug("Detailed application logging is enabled")
         return settings
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
@@ -209,14 +221,25 @@ def browse_folder() -> dict[str, str]:
 async def folder_preview(payload: FolderPayload) -> dict[str, Any]:
     try:
         folder = Path(payload.path).expanduser().resolve()
+        excluded_patterns = config.settings()["exclude_patterns"]
+        logger.debug(
+            "Scanning folder %s with %d exclusion patterns",
+            folder,
+            len(excluded_patterns),
+        )
         result = await _run_cancellable(
             payload.operation_id,
             lambda cancellation_event, _report_progress: preview_folder(
-                folder, config.settings()["exclude_patterns"], cancellation_event
+                folder, excluded_patterns, cancellation_event
             ),
         )
         if result.get("cancelled"):
             return result
+        logger.debug(
+            "Folder scan found %d top-level entries and %d file extensions",
+            len(result["entries"]),
+            len(result["extensions"]),
+        )
         config.add_recent_folder(str(folder))
         return result
     except (OperationError, OSError) as error:

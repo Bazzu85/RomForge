@@ -1,4 +1,6 @@
+import logging
 import threading
+import uuid
 import zipfile
 from pathlib import Path
 
@@ -13,6 +15,26 @@ from core.operations import (
     run_action,
     selection_items,
 )
+from log_manager import LogManager
+
+
+def test_debug_logs_include_action_planning_and_processed_items(tmp_path, monkeypatch):
+    source = tmp_path / "Game (Disc 1).iso"
+    source.touch()
+    logger = logging.getLogger(f"romforge.test.operations.{uuid.uuid4()}")
+    manager = LogManager(tmp_path / "logs", "DEBUG", logger)
+    monkeypatch.setattr(operations, "logger", manager.logger)
+
+    try:
+        run_action(tmp_path, "group_to_subfolders", {"pattern": " (Disc *)"})
+    finally:
+        manager.close()
+
+    log_path = next((tmp_path / "logs").glob("romforge-*.log"))
+    contents = log_path.read_text(encoding="utf-8")
+    assert "Planning action group_to_subfolders" in contents
+    assert "Planned action group_to_subfolders: 1 operations" in contents
+    assert "Executing group_to_subfolders item 1/1" in contents
 
 
 def test_group_files_using_disc_wildcard(tmp_path):

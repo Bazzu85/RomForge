@@ -1,3 +1,4 @@
+import logging
 import os
 import re
 import shutil
@@ -8,6 +9,9 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Callable, Iterator
 
 from core.exclusions import is_excluded, normalize_exclusion_patterns
+
+
+logger = logging.getLogger("romforge.operations")
 
 
 class OperationError(ValueError):
@@ -676,8 +680,22 @@ def plan_action(
     except KeyError as error:
         raise OperationError("Unknown action") from error
     _check_cancelled(cancellation_event)
-    result = planner(folder, parameters or {}, conflict_policy, patterns, cancellation_event)
+    options = parameters or {}
+    logger.debug(
+        "Planning action %s in %s with selection mode %s",
+        action,
+        folder,
+        options.get("selection_mode", "all"),
+    )
+    result = planner(folder, options, conflict_policy, patterns, cancellation_event)
     _check_cancelled(cancellation_event)
+    logger.debug(
+        "Planned action %s: %d operations, %d ignored, %d conflicts",
+        action,
+        len(result.get("operations", [])),
+        len(result.get("ignored", [])),
+        len(result.get("conflicts", [])),
+    )
     return result
 
 
@@ -757,6 +775,7 @@ def run_action(
     failed: list[dict[str, str]] = []
     deleted_archives: list[str] = []
     try:
+        logger.debug("Starting action %s in %s", action, folder)
         plan = plan_action(folder, action, options, conflict_policy, patterns, cancellation_event)
         total_operations = len(plan["operations"])
         archive_operation_counts: dict[str, int] = {}
@@ -769,6 +788,14 @@ def run_action(
         archives_to_delete = set(plan.get("archives_to_delete", []))
         for index, item in enumerate(plan["operations"], start=1):
             _check_cancelled(cancellation_event, completed)
+            logger.debug(
+                "Executing %s item %d/%d: %s -> %s",
+                action,
+                index,
+                total_operations,
+                item["source"],
+                item["destination"],
+            )
             if progress_callback:
                 progress_callback(
                     f"{index}/{total_operations} · {item['source']} → {item['destination']}"

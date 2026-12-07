@@ -44,7 +44,7 @@ The executable is created at `dist\RomForge.exe`. On first launch, RomForge crea
 ## Configuration and safety
 
 - The target folder and recent folder list are stored locally in the browser/configuration.
-- Select the logging level in the home-page **Logging** section: `DEBUG`, `INFO`, `WARNING`, `ERROR`, or `CRITICAL`. Logs are written to `logs\romforge-YYYY-MM-DD.log`, one file per day, beside the application.
+- Select the logging level in the home-page **Logging** section: `DEBUG`, `INFO`, `WARNING`, `ERROR`, or `CRITICAL`. Logs are written to `logs\romforge-YYYY-MM-DD.log`, one file per day, beside the application. `DEBUG` records API request starts, folder scans, operation plans, and each processed item.
 - Global scan exclusions can be configured from the home-page folder panel, one glob pattern per line. A pattern without path separators matches a file or folder name at any depth (for example `*.tmp` or `cache`); relative patterns support `**` (for example `**/cache/**`). Absolute paths and parent-directory traversal patterns are rejected.
 - Exclusions apply to the folder preview and all macro actions, including files inside ZIP archives. Excluded directories are pruned from recursive scans.
 - Each macro action has named JSON templates and restores its most recently selected template.
