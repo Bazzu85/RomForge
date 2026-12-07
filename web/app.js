@@ -39,7 +39,7 @@ const translations = {
     loadingSelection: "Loading selectable items…",
     archiveMode: "Archive mode", eachFile: "One ZIP per file", allFiles: "One ZIP for all files", archiveName: "Archive name",
     keepOriginals: "Keep original files", patternMode: "Pattern type", wildcard: "Wildcard", regularExpression: "Regular expression", delimiter: "Delimiter",
-    pattern: "Pattern", patternHelp: "Example:  (Disc *) groups Disc 1 and Disc 2 files together.", removeEmpty: "Remove empty subfolders",
+    pattern: "Pattern", patternHelp: "Example:  (Disc *) groups Disc 1 and Disc 2 folders and moves their files into one game folder.", removeEmpty: "Remove empty subfolders",
     fileExtension: "File extension", multipleOnly: "Only create playlists when there are multiple matching files",
     noMatching: "No matching operations found.", browsing: "Select a folder in the dialog.", errorFolder: "Select a valid target folder.",
     missingFolder: "Target folder unavailable"
@@ -76,7 +76,7 @@ const translations = {
     loadingSelection: "Caricamento degli elementi selezionabili…",
     archiveMode: "Modalità archivio", eachFile: "Uno ZIP per file", allFiles: "Un ZIP per tutti i file", archiveName: "Nome archivio",
     keepOriginals: "Mantieni i file originali", patternMode: "Tipo di pattern", wildcard: "Carattere jolly", regularExpression: "Espressione regolare", delimiter: "Delimitatore",
-    pattern: "Pattern", patternHelp: "Esempio:  (Disc *) raggruppa insieme i file Disc 1 e Disc 2.", removeEmpty: "Elimina le sottocartelle vuote",
+    pattern: "Pattern", patternHelp: "Esempio:  (Disc *) raggruppa le cartelle Disc 1 e Disc 2 e sposta i file in un'unica cartella del gioco.", removeEmpty: "Elimina le sottocartelle vuote",
     fileExtension: "Estensione file", multipleOnly: "Crea playlist solo se ci sono più file corrispondenti",
     noMatching: "Nessuna operazione corrispondente.", browsing: "Seleziona una cartella nella finestra.", errorFolder: "Seleziona una cartella di destinazione valida.",
     missingFolder: "Cartella di destinazione non disponibile"

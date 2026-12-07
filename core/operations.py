@@ -1,3 +1,4 @@
+import errno
 import logging
 import os
 import re
@@ -493,11 +494,39 @@ def _plan_group(
     planned: set[Path] = set()
     operations: list[dict[str, str]] = []
     conflicts: list[dict[str, str]] = []
+    ignored: list[dict[str, str]] = []
+    folders_to_clean: set[Path] = set()
     for (parent, name), paths in sorted(
         groups.items(),
         key=lambda pair: (pair[0][0].as_posix().casefold(), pair[0][1].casefold()),
     ):
         _check_cancelled(cancellation_event)
+        group_sources: list[tuple[Path, Path]] = []
+        group_folders: set[Path] = set()
+        for path in paths:
+            _check_cancelled(cancellation_event)
+            if path.is_dir():
+                for directories, files in _walk_entries(
+                    path, excluded_patterns, cancellation_event
+                ):
+                    group_folders.update(directories)
+                    for source in files:
+                        if not is_excluded(source.relative_to(root), excluded_patterns):
+                            group_sources.append((source, source.relative_to(path)))
+                if group_sources:
+                    group_folders.add(path)
+                else:
+                    ignored.append(
+                        {
+                            "source": path.relative_to(root).as_posix(),
+                            "reason": "No eligible files in matching folder",
+                        }
+                    )
+            else:
+                group_sources.append((path, Path(path.name)))
+        if not group_sources:
+            continue
+
         requested_destination = parent / name
         destination, action = _destination(requested_destination, policy, planned)
         if action == "conflict":
@@ -508,25 +537,29 @@ def _plan_group(
                 }
             )
             continue
-        for path in paths:
+        folders_to_clean.update(group_folders)
+        for source, relative_destination in group_sources:
             _check_cancelled(cancellation_event)
-            target = destination / path.name
-            if target.exists() and policy == "skip":
+            target, file_action = _destination(
+                destination / relative_destination, policy, planned
+            )
+            if target is None:
                 conflicts.append(
                     {
-                        "source": path.relative_to(root).as_posix(),
-                        "destination": target.relative_to(root).as_posix(),
+                        "source": source.relative_to(root).as_posix(),
+                        "destination": str(
+                            (destination / relative_destination).relative_to(root)
+                        ),
                     }
                 )
                 continue
             operations.append(
                 {
-                    "source": path.relative_to(root).as_posix(),
+                    "source": source.relative_to(root).as_posix(),
                     "destination": str(target.relative_to(root)),
-                    "action": action,
+                    "action": file_action if file_action != "create" else action,
                 }
             )
-    ignored: list[dict[str, str]] = []
     for path in sources:
         _check_cancelled(cancellation_event)
         if _group_name(path.name, pattern, mode) is None:
@@ -552,6 +585,14 @@ def _plan_group(
         "ignored": ignored,
         "conflicts": conflicts,
         "generated": generated,
+        "folders_to_clean": [
+            path.relative_to(root).as_posix()
+            for path in sorted(
+                folders_to_clean,
+                key=lambda item: (len(item.parts), item.as_posix().casefold()),
+                reverse=True,
+            )
+        ],
     }
 
 
@@ -879,7 +920,10 @@ def run_action(
                     if not options.get("keep_originals", True):
                         for source_name in source_names:
                             (folder / source_name).unlink()
-                elif action in {"group_to_subfolders", "flatten_subfolders"}:
+                elif action == "group_to_subfolders":
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.move(str(folder / item["source"]), str(destination))
+                elif action == "flatten_subfolders":
                     destination.parent.mkdir(parents=True, exist_ok=True)
                     shutil.move(str(folder / item["source"]), str(destination))
                 elif action == "create_m3u":
@@ -919,6 +963,25 @@ def run_action(
                             }
                         )
         removed_folders: list[str] = []
+        if action == "group_to_subfolders":
+            for relative in plan.get("folders_to_clean", []):
+                _check_cancelled(cancellation_event, completed)
+                path = folder / relative
+                try:
+                    path.rmdir()
+                    removed_folders.append(relative)
+                except OSError as error:
+                    if error.errno in {errno.ENOTEMPTY, errno.EEXIST} or getattr(
+                        error, "winerror", None
+                    ) == 145:
+                        continue
+                    failed.append(
+                        {
+                            "source": relative,
+                            "destination": "",
+                            "reason": f"Unable to remove empty folder: {error}",
+                        }
+                    )
         if action == "flatten_subfolders" and options.get("remove_empty_folders", True):
             for relative in plan.get("empty_folders", []):
                 _check_cancelled(cancellation_event, completed)

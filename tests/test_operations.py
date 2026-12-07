@@ -73,9 +73,17 @@ def test_group_folders_using_disc_wildcard(tmp_path):
     )
 
     assert preview["generated"] == ["Alone in the Dark (Europe)"]
-    assert {item["source"] for item in preview["operations"]} == {
-        first.name,
-        second.name,
+    assert {
+        (item["source"], item["destination"]) for item in preview["operations"]
+    } == {
+        (
+            "Alone in the Dark (Europe) (Disc 1)/disc1.bin",
+            str(Path("Alone in the Dark (Europe)") / "disc1.bin"),
+        ),
+        (
+            "Alone in the Dark (Europe) (Disc 2)/disc2.bin",
+            str(Path("Alone in the Dark (Europe)") / "disc2.bin"),
+        ),
     }
     assert {item["source"] for item in preview["ignored"]} == {unrelated.name}
     assert first.is_dir()
@@ -88,8 +96,29 @@ def test_group_folders_using_disc_wildcard(tmp_path):
     )
 
     assert len(result["completed"]) == 2
-    assert (tmp_path / "Alone in the Dark (Europe)" / first.name / "disc1.bin").exists()
-    assert (tmp_path / "Alone in the Dark (Europe)" / second.name / "disc2.bin").exists()
+    assert (tmp_path / "Alone in the Dark (Europe)" / "disc1.bin").exists()
+    assert (tmp_path / "Alone in the Dark (Europe)" / "disc2.bin").exists()
+    assert not first.exists()
+    assert not second.exists()
+    assert len(result["removed_folders"]) == 2
+
+
+def test_group_folders_preserves_conflicting_disc_files_without_overwriting(tmp_path):
+    first = tmp_path / "Game (Disc 1)"
+    second = tmp_path / "Game (Disc 2)"
+    first.mkdir()
+    second.mkdir()
+    (first / "same.bin").write_text("disc 1", encoding="utf-8")
+    (second / "same.bin").write_text("disc 2", encoding="utf-8")
+
+    preview = plan_action(tmp_path, "group_to_subfolders", {"pattern": " (Disc *)"})
+    result = run_action(tmp_path, "group_to_subfolders", {"pattern": " (Disc *)"})
+
+    assert len(preview["operations"]) == 1
+    assert len(preview["conflicts"]) == 1
+    assert len(result["completed"]) == 1
+    assert (tmp_path / "Game" / "same.bin").read_text(encoding="utf-8") == "disc 1"
+    assert (second / "same.bin").read_text(encoding="utf-8") == "disc 2"
 
 
 def test_grouping_folders_skips_an_existing_group_folder(tmp_path):
@@ -97,6 +126,8 @@ def test_grouping_folders_skips_an_existing_group_folder(tmp_path):
     second = tmp_path / "Game (Disc 2)"
     first.mkdir()
     second.mkdir()
+    (first / "disc1.bin").touch()
+    (second / "disc2.bin").touch()
     destination = tmp_path / "Game"
     destination.mkdir()
     marker = destination / "keep.txt"
@@ -129,7 +160,9 @@ def test_run_action_reports_the_current_item(tmp_path):
         progress_callback=progress.append,
     )
 
-    assert progress == [f"1/1 · {source.name} → {Path('Game') / source.name}"]
+    assert progress == [
+        f"1/1 · {source.name} → {Path('Game') / source.name}"
+    ]
 
 
 def test_flatten_moves_nested_files_and_removes_empty_directories(tmp_path):
