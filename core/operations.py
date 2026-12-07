@@ -35,7 +35,7 @@ def _check_cancelled(
 
 def _selection_scope(parameters: dict[str, Any]) -> tuple[str, set[PurePosixPath]]:
     mode = parameters.get("selection_mode", "all")
-    if mode not in {"all", "files", "folders", "selected"}:
+    if mode not in {"all", "all_files", "all_folders", "files", "folders", "selected"}:
         raise OperationError("Invalid selection mode")
     raw_paths = parameters.get("selected_paths", [])
     if not isinstance(raw_paths, list):
@@ -64,6 +64,10 @@ def _is_selected(
     if selection_mode == "all":
         return True
     relative = PurePosixPath(path.relative_to(root).as_posix())
+    if selection_mode == "all_files":
+        return path.is_file()
+    if selection_mode == "all_folders":
+        return path.is_dir() or len(relative.parts) > 1
     if selection_mode == "files":
         return relative in selected_paths
     return any(
@@ -530,7 +534,7 @@ def _plan_flatten(
                     "action": action,
                 }
             )
-    if selection_mode == "files":
+    if selection_mode in {"files", "all_files"}:
         directories = sorted(
             {
                 parent
@@ -577,22 +581,26 @@ def _plan_m3u(
         raise OperationError("Invalid file extension")
     multiple_only = bool(parameters.get("multiple_only", True))
     selection_mode, selected_paths = _selection_scope(parameters)
-    selected_game_folders = {
-        root / selected.parts[0]
-        for selected in selected_paths
-        if selection_mode == "files" and len(selected.parts) > 1
-    }
+    selected_game_folders = set()
+    if selection_mode == "files":
+        selected_game_folders = {
+            root / selected.parts[0]
+            for selected in selected_paths
+            if len(selected.parts) > 1
+        }
     folders = []
     for path in root.iterdir():
         _check_cancelled(cancellation_event)
+        if selection_mode == "files":
+            selected = path in selected_game_folders
+        elif selection_mode == "all_files":
+            selected = True
+        else:
+            selected = _is_selected(path, root, selection_mode, selected_paths)
         if (
             path.is_dir()
             and not is_excluded(path.name, excluded_patterns)
-            and (
-                path in selected_game_folders
-                if selection_mode == "files"
-                else _is_selected(path, root, selection_mode, selected_paths)
-            )
+            and selected
         ):
             folders.append(path)
     folders.sort(key=lambda item: item.name.casefold())

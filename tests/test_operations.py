@@ -95,6 +95,60 @@ def test_selected_folder_limits_zip_creation_to_its_recursive_files(tmp_path):
         assert archive.namelist() == ["Selected/Nested/game.rom"]
 
 
+def test_all_files_and_all_folders_choose_distinct_recursive_scopes(tmp_path):
+    root_file = tmp_path / "root.rom"
+    folder_file = tmp_path / "Game" / "game.rom"
+    nested_file = tmp_path / "Game" / "Nested" / "nested.rom"
+    folder_file.parent.mkdir()
+    nested_file.parent.mkdir()
+    root_file.touch()
+    folder_file.touch()
+    nested_file.touch()
+
+    all_files = plan_action(
+        tmp_path,
+        "zip_files",
+        {"mode": "group", "selection_mode": "all_files"},
+    )
+    all_folders = plan_action(
+        tmp_path,
+        "zip_files",
+        {"mode": "group", "selection_mode": "all_folders"},
+    )
+
+    assert all_files["operations"][0]["sources"] == [
+        "Game/game.rom",
+        "Game/Nested/nested.rom",
+        "root.rom",
+    ]
+    assert all_folders["operations"][0]["sources"] == [
+        "Game/game.rom",
+        "Game/Nested/nested.rom",
+    ]
+
+
+def test_all_file_and_folder_scopes_include_nested_m3u_files(tmp_path):
+    game = tmp_path / "Game"
+    nested = game / "Discs"
+    nested.mkdir(parents=True)
+    (game / "disc1.chd").touch()
+    (nested / "disc2.chd").touch()
+    (tmp_path / "root.chd").touch()
+
+    for selection_mode in ("all_files", "all_folders"):
+        plan = plan_action(
+            tmp_path,
+            "create_m3u",
+            {
+                "extension": ".chd",
+                "multiple_only": True,
+                "selection_mode": selection_mode,
+            },
+        )
+
+        assert plan["generated"] == [str(Path("Game") / "Game.m3u")]
+
+
 def test_selected_folder_limits_grouping_to_that_folder(tmp_path):
     selected_folder = tmp_path / "Selected"
     other_folder = tmp_path / "Other"

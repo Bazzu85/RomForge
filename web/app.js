@@ -32,7 +32,7 @@ const translations = {
     unzipDestination: "Extract to", targetRoot: "Target folder", archiveFolder: "Archive-named subfolder",
     deleteArchiveAfterExtract: "Delete ZIP after successful extraction",
     archivesToDelete: "ZIP archives to delete after successful extraction", deletedArchives: "Deleted ZIP archives",
-    itemsToProcess: "Items to process", allItems: "All items", selectedFiles: "Selected files", selectedFolders: "Selected folders",
+    itemsToProcess: "Items to process", allItems: "All items", allFilesScope: "All files", allFoldersScope: "All folders", selectedFiles: "Selected files", selectedFolders: "Selected folders",
     filterItems: "Filter files and folders", selectionHint: "Folder selection includes matching items recursively.",
     selectionItemFolder: "Folder", selectionItemArchive: "ZIP", selectionItemFile: "File",
     noSelectionItems: "No selectable items found.", selectionLoadError: "Unable to load selectable items.",
@@ -69,7 +69,7 @@ const translations = {
     unzipDestination: "Estrai in", targetRoot: "Cartella principale", archiveFolder: "Sottocartella con nome archivio",
     deleteArchiveAfterExtract: "Elimina lo ZIP dopo l’estrazione completata",
     archivesToDelete: "Archivi ZIP da eliminare dopo l’estrazione", deletedArchives: "Archivi ZIP eliminati",
-    itemsToProcess: "Elementi da elaborare", allItems: "Tutti gli elementi", selectedFiles: "File selezionati", selectedFolders: "Directory selezionate",
+    itemsToProcess: "Elementi da elaborare", allItems: "Tutti gli elementi", allFilesScope: "Tutti i file", allFoldersScope: "Tutte le cartelle", selectedFiles: "File selezionati", selectedFolders: "Directory selezionate",
     filterItems: "Filtra file e cartelle", selectionHint: "Selezionando una directory vengono inclusi ricorsivamente gli elementi compatibili.",
     selectionItemFolder: "Cartella", selectionItemArchive: "ZIP", selectionItemFile: "File",
     noSelectionItems: "Nessun elemento selezionabile trovato.", selectionLoadError: "Impossibile caricare gli elementi selezionabili.",
@@ -387,13 +387,13 @@ function setSelectionState(parameters = {}) {
     );
     selectionMode = selectedTypes.has("folder") && selectedTypes.size === 1 ? "folders" : "files";
   }
-  mode.value = ["files", "folders"].includes(selectionMode) ? selectionMode : "all";
+  mode.value = ["all_files", "all_folders", "files", "folders"].includes(selectionMode) ? selectionMode : "all";
   renderSelectionItems();
   updateSelectionVisibility();
 }
 
 function updateSelectionVisibility() {
-  const isSelected = document.getElementById("selection-mode").value !== "all";
+  const isSelected = ["files", "folders"].includes(document.getElementById("selection-mode").value);
   document.getElementById("selection-picker").classList.toggle("hidden", !isSelected);
 }
 
