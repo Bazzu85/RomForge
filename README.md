@@ -49,6 +49,7 @@ The executable is created at `dist\RomForge.exe`. On first launch, RomForge crea
 - Exclusions apply to the folder preview and all macro actions, including files inside ZIP archives. Excluded directories are pruned from recursive scans.
 - Each macro action has named JSON templates and restores its most recently selected template.
 - Each macro can process all eligible items (the default), all files recursively, all folder contents recursively, selected files, or selected folders. The selector only shows items compatible with the action; selecting files targets only those files, while selecting folders includes matching contents recursively.
+- The grouping action matches both file names and folder names, so disc folders such as `Game (Disc 1)` and `Game (Disc 2)` can be grouped together.
 - Dry Run only plans operations; it does not create, move, extract, or remove files.
 - During a Run, the loading overlay shows the current operation and its position in the operation list. After a Run, the folder preview and selectable items are refreshed, including after a cancelled run that completed some operations.
 - Long folder scans and macro actions show a blocking, cancellable loading overlay. Run reports completed work if cancelled; in-progress ZIP writes and extractions use temporary files so cancellation does not leave partial outputs.

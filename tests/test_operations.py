@@ -56,6 +56,63 @@ def test_group_files_using_disc_wildcard(tmp_path):
     assert (tmp_path / "Baten Kaitos (Europe)" / second.name).exists()
 
 
+def test_group_folders_using_disc_wildcard(tmp_path):
+    first = tmp_path / "Alone in the Dark (Europe) (Disc 1)"
+    second = tmp_path / "Alone in the Dark (Europe) (Disc 2)"
+    first.mkdir()
+    second.mkdir()
+    (first / "disc1.bin").touch()
+    (second / "disc2.bin").touch()
+    unrelated = tmp_path / "Alien Front Online (USA)"
+    unrelated.mkdir()
+
+    preview = plan_action(
+        tmp_path,
+        "group_to_subfolders",
+        {"pattern": " (Disc *)", "pattern_mode": "wildcard"},
+    )
+
+    assert preview["generated"] == ["Alone in the Dark (Europe)"]
+    assert {item["source"] for item in preview["operations"]} == {
+        first.name,
+        second.name,
+    }
+    assert {item["source"] for item in preview["ignored"]} == {unrelated.name}
+    assert first.is_dir()
+    assert second.is_dir()
+
+    result = run_action(
+        tmp_path,
+        "group_to_subfolders",
+        {"pattern": " (Disc *)", "pattern_mode": "wildcard"},
+    )
+
+    assert len(result["completed"]) == 2
+    assert (tmp_path / "Alone in the Dark (Europe)" / first.name / "disc1.bin").exists()
+    assert (tmp_path / "Alone in the Dark (Europe)" / second.name / "disc2.bin").exists()
+
+
+def test_grouping_folders_skips_an_existing_group_folder(tmp_path):
+    first = tmp_path / "Game (Disc 1)"
+    second = tmp_path / "Game (Disc 2)"
+    first.mkdir()
+    second.mkdir()
+    destination = tmp_path / "Game"
+    destination.mkdir()
+    marker = destination / "keep.txt"
+    marker.write_text("existing", encoding="utf-8")
+
+    preview = plan_action(tmp_path, "group_to_subfolders", {"pattern": " (Disc *)"})
+    result = run_action(tmp_path, "group_to_subfolders", {"pattern": " (Disc *)"})
+
+    assert not preview["operations"]
+    assert preview["conflicts"]
+    assert not result["completed"]
+    assert first.is_dir()
+    assert second.is_dir()
+    assert marker.read_text(encoding="utf-8") == "existing"
+
+
 def test_run_action_reports_the_current_item(tmp_path):
     source = tmp_path / "Game (Disc 1).iso"
     source.touch()

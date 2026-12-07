@@ -1,7 +1,7 @@
 const macroDefinitions = {
   unzip: { icon: "⇩", title: { en: "Extract ZIP files", it: "Estrai file ZIP" }, description: { en: "Extract archives into the target folder or into a folder named after each archive.", it: "Estrai gli archivi nella cartella scelta o in una sottocartella con il nome dell'archivio." } },
   zip_files: { icon: "⇧", title: { en: "Create ZIP archives", it: "Crea archivi ZIP" }, description: { en: "Create one archive per file or a single archive from all top-level files.", it: "Crea un archivio per file oppure un unico archivio con tutti i file principali." } },
-  group_to_subfolders: { icon: "▦", title: { en: "Group files into folders", it: "Raggruppa file in cartelle" }, description: { en: "Match file names with a wildcard, regular expression, or delimiter and group them.", it: "Raggruppa i file in base a un carattere jolly, un'espressione regolare o un delimitatore." } },
+  group_to_subfolders: { icon: "▦", title: { en: "Group files and folders", it: "Raggruppa file e cartelle" }, description: { en: "Match file or folder names with a wildcard, regular expression, or delimiter and group them.", it: "Raggruppa file o cartelle in base a un carattere jolly, un'espressione regolare o un delimitatore." } },
   flatten_subfolders: { icon: "↟", title: { en: "Flatten subfolders", it: "Sposta file nella cartella principale" }, description: { en: "Move files from nested folders into the selected folder and optionally remove empty folders.", it: "Sposta i file dalle sottocartelle nella cartella selezionata e, facoltativamente, elimina quelle vuote." } },
   create_m3u: { icon: "≡", title: { en: "Create M3U playlists", it: "Crea playlist M3U" }, description: { en: "Create a playlist in game folders containing files with the selected extension.", it: "Crea playlist nelle cartelle dei giochi con file dell'estensione selezionata." } }
 };
@@ -107,8 +107,8 @@ const fieldDefinitions = {
 };
 
 const actionNames = {
-  en: ["Extract ZIP files", "Create ZIP archives", "Group files into subfolders", "Flatten subfolders", "Create M3U playlists"],
-  it: ["Estrai file ZIP", "Crea archivi ZIP", "Raggruppa file in sottocartelle", "Sposta file nella cartella principale", "Crea playlist M3U"]
+  en: ["Extract ZIP files", "Create ZIP archives", "Group files and folders", "Flatten subfolders", "Create M3U playlists"],
+  it: ["Estrai file ZIP", "Crea archivi ZIP", "Raggruppa file e cartelle", "Sposta file nella cartella principale", "Crea playlist M3U"]
 };
 const actionIds = Object.keys(macroDefinitions);
 let language = "en";
