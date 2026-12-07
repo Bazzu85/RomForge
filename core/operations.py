@@ -35,7 +35,7 @@ def _check_cancelled(
 
 def _selection_scope(parameters: dict[str, Any]) -> tuple[str, set[PurePosixPath]]:
     mode = parameters.get("selection_mode", "all")
-    if mode not in {"all", "selected"}:
+    if mode not in {"all", "files", "folders", "selected"}:
         raise OperationError("Invalid selection mode")
     raw_paths = parameters.get("selected_paths", [])
     if not isinstance(raw_paths, list):
@@ -64,6 +64,8 @@ def _is_selected(
     if selection_mode == "all":
         return True
     relative = PurePosixPath(path.relative_to(root).as_posix())
+    if selection_mode == "files":
+        return relative in selected_paths
     return any(
         PurePosixPath(*relative.parts[:length]) in selected_paths
         for length in range(1, len(relative.parts) + 1)
@@ -178,20 +180,19 @@ def selection_items(
         raise OperationError("Unknown action")
     patterns = normalize_exclusion_patterns(excluded_patterns)
     items = []
-    for path in folder.iterdir():
-        _check_cancelled(cancellation_event)
-        if is_excluded(path.name, patterns):
-            continue
-        if path.is_dir():
-            items.append({"path": path.name, "type": "folder"})
-        elif action == "unzip" and path.is_file() and path.suffix.casefold() == ".zip":
-            items.append({"path": path.name, "type": "archive"})
-        elif (
-            action in {"zip_files", "group_to_subfolders"}
-            and path.is_file()
-            and path.suffix.casefold() != ".zip"
-        ):
-            items.append({"path": path.name, "type": "file"})
+    for directories, files in _walk_entries(folder, patterns, cancellation_event):
+        for path in directories:
+            if action != "create_m3u" or path.parent == folder:
+                items.append({"path": path.relative_to(folder).as_posix(), "type": "folder"})
+        for path in files:
+            if action == "unzip" and path.suffix.casefold() != ".zip":
+                continue
+            if action in {"zip_files", "group_to_subfolders"} and path.suffix.casefold() == ".zip":
+                continue
+            if action in {"flatten_subfolders", "create_m3u"} and path.parent == folder:
+                continue
+            item_type = "archive" if path.suffix.casefold() == ".zip" else "file"
+            items.append({"path": path.relative_to(folder).as_posix(), "type": item_type})
     items.sort(key=lambda item: item["path"].casefold())
     return items
 
@@ -529,6 +530,17 @@ def _plan_flatten(
                     "action": action,
                 }
             )
+    if selection_mode == "files":
+        directories = sorted(
+            {
+                parent
+                for item in operations
+                for parent in (root / item["source"]).parents
+                if parent != root
+            },
+            key=lambda path: len(path.parts),
+            reverse=True,
+        )
     if parameters.get("remove_empty_folders", True):
         moving_files = {root / item["source"] for item in operations}
         removable_directories: set[Path] = set()
@@ -565,13 +577,22 @@ def _plan_m3u(
         raise OperationError("Invalid file extension")
     multiple_only = bool(parameters.get("multiple_only", True))
     selection_mode, selected_paths = _selection_scope(parameters)
+    selected_game_folders = {
+        root / selected.parts[0]
+        for selected in selected_paths
+        if selection_mode == "files" and len(selected.parts) > 1
+    }
     folders = []
     for path in root.iterdir():
         _check_cancelled(cancellation_event)
         if (
             path.is_dir()
             and not is_excluded(path.name, excluded_patterns)
-            and _is_selected(path, root, selection_mode, selected_paths)
+            and (
+                path in selected_game_folders
+                if selection_mode == "files"
+                else _is_selected(path, root, selection_mode, selected_paths)
+            )
         ):
             folders.append(path)
     folders.sort(key=lambda item: item.name.casefold())

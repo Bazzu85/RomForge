@@ -47,7 +47,7 @@ The executable is created at `dist\RomForge.exe`. On first launch, RomForge crea
 - Global scan exclusions can be configured from the home-page folder panel, one glob pattern per line. A pattern without path separators matches a file or folder name at any depth (for example `*.tmp` or `cache`); relative patterns support `**` (for example `**/cache/**`). Absolute paths and parent-directory traversal patterns are rejected.
 - Exclusions apply to the folder preview and all macro actions, including files inside ZIP archives. Excluded directories are pruned from recursive scans.
 - Each macro action has named JSON templates and restores its most recently selected template.
-- Each macro can process all eligible items (the default) or only selected top-level files and folders. Selecting a folder includes matching files recursively; the available item types depend on the action.
+- Each macro can process all eligible items (the default), selected files, or selected folders. The selector only shows items compatible with the action; selecting files targets only those files, while selecting folders includes matching contents recursively.
 - Dry Run only plans operations; it does not create, move, extract, or remove files.
 - During a Run, the loading overlay shows the current operation and its position in the operation list. After a Run, the folder preview and selectable items are refreshed, including after a cancelled run that completed some operations.
 - Long folder scans and macro actions show a blocking, cancellable loading overlay. Run reports completed work if cancelled; in-progress ZIP writes and extractions use temporary files so cancellation does not leave partial outputs.

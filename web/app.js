@@ -30,8 +30,8 @@ const translations = {
     unzipDestination: "Extract to", targetRoot: "Target folder", archiveFolder: "Archive-named subfolder",
     deleteArchiveAfterExtract: "Delete ZIP after successful extraction",
     archivesToDelete: "ZIP archives to delete after successful extraction", deletedArchives: "Deleted ZIP archives",
-    itemsToProcess: "Items to process", allItems: "All items", selectedItems: "Selected items",
-    filterItems: "Filter files and folders", selectionHint: "Selecting a folder includes matching items in its subfolders.",
+    itemsToProcess: "Items to process", allItems: "All items", selectedFiles: "Selected files", selectedFolders: "Selected folders",
+    filterItems: "Filter files and folders", selectionHint: "Folder selection includes matching items recursively.",
     selectionItemFolder: "Folder", selectionItemArchive: "ZIP", selectionItemFile: "File",
     noSelectionItems: "No selectable items found.", selectionLoadError: "Unable to load selectable items.",
     loadingSelection: "Loading selectable items…",
@@ -65,8 +65,8 @@ const translations = {
     unzipDestination: "Estrai in", targetRoot: "Cartella principale", archiveFolder: "Sottocartella con nome archivio",
     deleteArchiveAfterExtract: "Elimina lo ZIP dopo l’estrazione completata",
     archivesToDelete: "Archivi ZIP da eliminare dopo l’estrazione", deletedArchives: "Archivi ZIP eliminati",
-    itemsToProcess: "Elementi da elaborare", allItems: "Tutti gli elementi", selectedItems: "Elementi selezionati",
-    filterItems: "Filtra file e cartelle", selectionHint: "Selezionare una cartella include gli elementi compatibili nelle sottocartelle.",
+    itemsToProcess: "Elementi da elaborare", allItems: "Tutti gli elementi", selectedFiles: "File selezionati", selectedFolders: "Directory selezionate",
+    filterItems: "Filtra file e cartelle", selectionHint: "Selezionando una directory vengono inclusi ricorsivamente gli elementi compatibili.",
     selectionItemFolder: "Cartella", selectionItemArchive: "ZIP", selectionItemFile: "File",
     noSelectionItems: "Nessun elemento selezionabile trovato.", selectionLoadError: "Impossibile caricare gli elementi selezionabili.",
     loadingSelection: "Caricamento degli elementi selezionabili…",
@@ -327,6 +327,9 @@ function renderFields(parameters = {}) {
 function updateConditionalFields() {
   const mode = document.querySelector('[data-field="mode"]')?.value;
   document.querySelectorAll(".only-group").forEach((element) => element.classList.toggle("hidden", mode !== "group"));
+  if (activeMacro === "create_m3u" && document.getElementById("selection-mode").value === "files") {
+    renderSelectionItems();
+  }
 }
 
 function selectedPathsFromView() {
@@ -338,10 +341,17 @@ function renderSelectionItems() {
   const container = document.getElementById("selection-list");
   if (!container) return;
   const selected = new Set(pendingSelectedPaths);
-  if (!selectionItems.length) {
+  const mode = document.getElementById("selection-mode").value;
+  const extension = document.querySelector('[data-field="extension"]')?.value.trim().toLocaleLowerCase();
+  const normalizedExtension = extension && extension.startsWith(".") ? extension : `.${extension || ""}`;
+  const visibleItems = selectionItems.filter((item) => mode === "files"
+    ? item.type !== "folder"
+      && (activeMacro !== "create_m3u" || item.path.toLocaleLowerCase().endsWith(normalizedExtension))
+    : mode === "folders" && item.type === "folder");
+  if (!visibleItems.length) {
     container.innerHTML = `<div class="empty-state">${tr("noSelectionItems")}</div>`;
   } else {
-    container.innerHTML = selectionItems.map((item) => {
+    container.innerHTML = visibleItems.map((item) => {
       const label = tr(`selectionItem${item.type[0].toUpperCase()}${item.type.slice(1)}`);
       return `<label class="selection-item"><input type="checkbox" data-selection-path="${escapeHtml(item.path)}" ${selected.has(item.path) ? "checked" : ""}><span class="entry-type">${label}</span><span class="selection-item-path">${escapeHtml(item.path)}</span></label>`;
     }).join("");
@@ -356,16 +366,25 @@ function renderSelectionItems() {
 
 function setSelectionState(parameters = {}) {
   const mode = document.getElementById("selection-mode");
-  mode.value = parameters.selection_mode === "selected" ? "selected" : "all";
   pendingSelectedPaths = Array.isArray(parameters.selected_paths)
     ? parameters.selected_paths.filter((path) => typeof path === "string")
     : [];
+  let selectionMode = parameters.selection_mode;
+  if (selectionMode === "selected") {
+    const selectedTypes = new Set(
+      selectionItems
+        .filter((item) => pendingSelectedPaths.includes(item.path))
+        .map((item) => item.type)
+    );
+    selectionMode = selectedTypes.has("folder") && selectedTypes.size === 1 ? "folders" : "files";
+  }
+  mode.value = ["files", "folders"].includes(selectionMode) ? selectionMode : "all";
   renderSelectionItems();
   updateSelectionVisibility();
 }
 
 function updateSelectionVisibility() {
-  const isSelected = document.getElementById("selection-mode").value === "selected";
+  const isSelected = document.getElementById("selection-mode").value !== "all";
   document.getElementById("selection-picker").classList.toggle("hidden", !isSelected);
 }
 
@@ -601,7 +620,11 @@ function bindMacroControls() {
     if (!confirm(language === "it" ? "Eseguire l'operazione sui file?" : "Run this operation on your files?")) return;
     await executeAction(true);
   });
-  document.getElementById("selection-mode").addEventListener("change", updateSelectionVisibility);
+  document.getElementById("selection-mode").addEventListener("change", () => {
+    pendingSelectedPaths = [];
+    renderSelectionItems();
+    updateSelectionVisibility();
+  });
   document.getElementById("selection-search").addEventListener("input", filterSelectionItems);
 }
 
@@ -636,9 +659,13 @@ async function setupMacro(macro) {
   selectionItems = [];
   renderFields();
   setSelectionState({});
-  await loadTemplates();
+  try {
+    await loadSelectionItems(macro);
+  } catch (error) {
+    showSelectionError(error);
+  }
   if (macro !== activeMacro) return;
-  await loadSelectionItems(macro);
+  await loadTemplates();
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
