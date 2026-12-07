@@ -68,3 +68,65 @@ def test_cancel_endpoint_stops_an_active_folder_scan(tmp_path, monkeypatch):
         "completed": [],
         "deleted_archives": [],
     }
+
+
+def test_action_progress_endpoint_reports_the_current_item(tmp_path, monkeypatch):
+    monkeypatch.setattr(web_app, "config", ConfigManager(tmp_path / "config"))
+    progress_reported = threading.Event()
+    finish_operation = threading.Event()
+
+    def wait_for_finish(
+        root,
+        action,
+        parameters,
+        conflict_policy,
+        excluded_patterns,
+        cancellation_event,
+        progress_callback,
+    ):
+        progress_callback("Selected/game.iso → Selected/game.zip")
+        progress_reported.set()
+        if not finish_operation.wait(timeout=5):
+            raise AssertionError("Operation was not allowed to finish")
+        return {"completed": []}
+
+    monkeypatch.setattr(web_app, "run_action", wait_for_finish)
+    client = TestClient(web_app.app)
+    operation_id = str(uuid.uuid4())
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        operation = executor.submit(
+            client.post,
+            "/api/action/zip_files/run",
+            json={"root": str(tmp_path), "operation_id": operation_id},
+        )
+        assert progress_reported.wait(timeout=2)
+        progress = client.get(f"/api/operations/{operation_id}/progress")
+        finish_operation.set()
+        response = operation.result(timeout=3)
+
+    assert progress.status_code == 200
+    assert progress.json() == {"current_item": "Selected/game.iso → Selected/game.zip"}
+    assert response.status_code == 200
+    assert response.json() == {"completed": []}
+
+
+def test_action_selection_endpoint_lists_eligible_items(tmp_path, monkeypatch):
+    monkeypatch.setattr(web_app, "config", ConfigManager(tmp_path / "config"))
+    roms = tmp_path / "roms"
+    roms.mkdir()
+    (roms / "Games").mkdir()
+    (roms / "game.zip").touch()
+    (roms / "game.rom").touch()
+    client = TestClient(web_app.app)
+
+    response = client.post(
+        "/api/action/unzip/selection",
+        json={"root": str(roms)},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["items"] == [
+        {"path": "game.zip", "type": "archive"},
+        {"path": "Games", "type": "folder"},
+    ]

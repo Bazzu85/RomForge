@@ -5,7 +5,14 @@ from pathlib import Path
 import pytest
 
 import core.operations as operations
-from core.operations import OperationCancelled, plan_action, preview_folder, run_action
+from core.operations import (
+    OperationCancelled,
+    OperationError,
+    plan_action,
+    preview_folder,
+    run_action,
+    selection_items,
+)
 
 
 def test_group_files_using_disc_wildcard(tmp_path):
@@ -27,6 +34,25 @@ def test_group_files_using_disc_wildcard(tmp_path):
     assert (tmp_path / "Baten Kaitos (Europe)" / second.name).exists()
 
 
+def test_run_action_reports_the_current_item(tmp_path):
+    source = tmp_path / "Game (Disc 1).iso"
+    source.touch()
+    progress = []
+
+    run_action(
+        tmp_path,
+        "group_to_subfolders",
+        {
+            "pattern": " (Disc *)",
+            "selection_mode": "selected",
+            "selected_paths": [source.name],
+        },
+        progress_callback=progress.append,
+    )
+
+    assert progress == [f"1/1 · {source.name} → {Path('Game') / source.name}"]
+
+
 def test_flatten_moves_nested_files_and_removes_empty_directories(tmp_path):
     nested = tmp_path / "Game" / "disc"
     nested.mkdir(parents=True)
@@ -43,6 +69,153 @@ def test_flatten_moves_nested_files_and_removes_empty_directories(tmp_path):
     assert (tmp_path / "game.chd").read_text(encoding="utf-8") == "rom"
     assert not (tmp_path / "Game").exists()
     assert result["removed_folders"] == [str(Path("Game") / "disc"), "Game"]
+
+
+def test_selected_folder_limits_zip_creation_to_its_recursive_files(tmp_path):
+    selected_folder = tmp_path / "Selected"
+    other_folder = tmp_path / "Other"
+    (selected_folder / "Nested").mkdir(parents=True)
+    other_folder.mkdir()
+    (selected_folder / "Nested" / "game.rom").write_bytes(b"selected")
+    (other_folder / "other.rom").write_bytes(b"other")
+
+    parameters = {
+        "mode": "group",
+        "selection_mode": "selected",
+        "selected_paths": ["Selected"],
+    }
+    plan = plan_action(tmp_path, "zip_files", parameters)
+
+    assert plan["operations"][0]["sources"] == ["Selected/Nested/game.rom"]
+
+    result = run_action(tmp_path, "zip_files", parameters)
+
+    assert result["completed"]
+    with zipfile.ZipFile(tmp_path / "collection.zip") as archive:
+        assert archive.namelist() == ["Selected/Nested/game.rom"]
+
+
+def test_selected_folder_limits_grouping_to_that_folder(tmp_path):
+    selected_folder = tmp_path / "Selected"
+    other_folder = tmp_path / "Other"
+    selected_folder.mkdir()
+    other_folder.mkdir()
+    first = selected_folder / "Game (Disc 1).iso"
+    second = selected_folder / "Game (Disc 2).iso"
+    first.touch()
+    second.touch()
+    (other_folder / "Other (Disc 1).iso").touch()
+
+    result = run_action(
+        tmp_path,
+        "group_to_subfolders",
+        {
+            "pattern": " (Disc *)",
+            "selection_mode": "selected",
+            "selected_paths": ["Selected"],
+        },
+    )
+
+    assert (selected_folder / "Game" / first.name).exists()
+    assert (selected_folder / "Game" / second.name).exists()
+    assert (other_folder / "Other (Disc 1).iso").exists()
+    assert len(result["completed"]) == 2
+
+
+def test_selected_folder_limits_flattening_to_its_contents(tmp_path):
+    selected_file = tmp_path / "Selected" / "Disc" / "game.chd"
+    other_file = tmp_path / "Other" / "Disc" / "other.chd"
+    selected_file.parent.mkdir(parents=True)
+    other_file.parent.mkdir(parents=True)
+    selected_file.write_bytes(b"selected")
+    other_file.write_bytes(b"other")
+
+    result = run_action(
+        tmp_path,
+        "flatten_subfolders",
+        {"selection_mode": "selected", "selected_paths": ["Selected"]},
+    )
+
+    assert (tmp_path / "game.chd").read_bytes() == b"selected"
+    assert other_file.read_bytes() == b"other"
+    assert (tmp_path / "Other").exists()
+    assert len(result["completed"]) == 1
+
+
+def test_selected_game_folder_creates_playlist_from_recursive_files(tmp_path):
+    game = tmp_path / "Game"
+    nested = game / "Discs"
+    nested.mkdir(parents=True)
+    (game / "disc1.chd").touch()
+    (nested / "disc2.chd").touch()
+    other_game = tmp_path / "Other"
+    other_game.mkdir()
+    (other_game / "disc1.chd").touch()
+    (other_game / "disc2.chd").touch()
+
+    result = run_action(
+        tmp_path,
+        "create_m3u",
+        {
+            "extension": ".chd",
+            "multiple_only": True,
+            "selection_mode": "selected",
+            "selected_paths": ["Game"],
+        },
+    )
+
+    assert (game / "Game.m3u").read_text(encoding="utf-8") == "disc1.chd\nDiscs/disc2.chd\n"
+    assert not (other_game / "Other.m3u").exists()
+    assert len(result["completed"]) == 1
+
+
+def test_selected_folder_extracts_only_nested_archives(tmp_path):
+    selected_folder = tmp_path / "Selected"
+    other_folder = tmp_path / "Other"
+    selected_folder.mkdir()
+    other_folder.mkdir()
+    with zipfile.ZipFile(selected_folder / "game.zip", "w") as archive:
+        archive.writestr("game.rom", b"selected")
+    with zipfile.ZipFile(other_folder / "other.zip", "w") as archive:
+        archive.writestr("other.rom", b"other")
+
+    result = run_action(
+        tmp_path,
+        "unzip",
+        {
+            "destination": "subfolder",
+            "selection_mode": "selected",
+            "selected_paths": ["Selected"],
+        },
+    )
+
+    assert (tmp_path / "game" / "game.rom").read_bytes() == b"selected"
+    assert not (other_folder / "other" / "other.rom").exists()
+    assert len(result["completed"]) == 1
+
+
+def test_selection_items_are_action_specific(tmp_path):
+    (tmp_path / "Game").mkdir()
+    (tmp_path / "game.zip").touch()
+    (tmp_path / "game.rom").touch()
+
+    assert selection_items(tmp_path, "unzip") == [
+        {"path": "Game", "type": "folder"},
+        {"path": "game.zip", "type": "archive"},
+    ]
+    assert selection_items(tmp_path, "zip_files") == [
+        {"path": "Game", "type": "folder"},
+        {"path": "game.rom", "type": "file"},
+    ]
+
+
+def test_selected_paths_cannot_escape_target_folder(tmp_path):
+    with pytest.raises(OperationError, match="stay inside"):
+        plan_action(
+            tmp_path,
+            "zip_files",
+            {"selection_mode": "selected", "selected_paths": ["../outside"]},
+        )
 
 
 def test_create_m3u_only_for_multiple_matching_files(tmp_path):

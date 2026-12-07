@@ -2,9 +2,10 @@ import asyncio
 import tkinter
 import threading
 import uuid
+from dataclasses import dataclass, field
 from pathlib import Path
 from tkinter import filedialog
-from typing import Any
+from typing import Any, Callable
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
@@ -12,14 +13,29 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from config_manager import ConfigManager, resource_directory
-from core.operations import OperationCancelled, OperationError, plan_action, preview_folder, run_action
+from core.operations import (
+    OperationCancelled,
+    OperationError,
+    plan_action,
+    preview_folder,
+    run_action,
+    selection_items,
+)
 
 
 app = FastAPI(title="RomForge")
 config = ConfigManager()
 web_directory = resource_directory() / "web"
 app.mount("/assets", StaticFiles(directory=web_directory), name="assets")
-_active_operations: dict[str, threading.Event] = {}
+
+
+@dataclass
+class ActiveOperation:
+    cancellation_event: threading.Event = field(default_factory=threading.Event)
+    current_item: str = ""
+
+
+_active_operations: dict[str, ActiveOperation] = {}
 _active_operations_lock = threading.Lock()
 
 
@@ -49,8 +65,16 @@ class ActionPayload(BaseModel):
     operation_id: str | None = None
 
 
-async def _run_cancellable(operation_id: str | None, worker: Any) -> dict[str, Any]:
-    cancellation_event = threading.Event()
+class SelectionPayload(BaseModel):
+    root: str
+    operation_id: str | None = None
+
+
+async def _run_cancellable(
+    operation_id: str | None,
+    worker: Callable[[threading.Event, Callable[[str], None]], dict[str, Any]],
+) -> dict[str, Any]:
+    state = ActiveOperation()
     normalized_id: str | None = None
     if operation_id:
         try:
@@ -60,9 +84,14 @@ async def _run_cancellable(operation_id: str | None, worker: Any) -> dict[str, A
         with _active_operations_lock:
             if normalized_id in _active_operations:
                 raise HTTPException(status_code=409, detail="Operation ID is already active")
-            _active_operations[normalized_id] = cancellation_event
+            _active_operations[normalized_id] = state
+
+    def report_progress(current_item: str) -> None:
+        with _active_operations_lock:
+            state.current_item = current_item
+
     try:
-        return await asyncio.to_thread(worker, cancellation_event)
+        return await asyncio.to_thread(worker, state.cancellation_event, report_progress)
     except OperationCancelled as error:
         return {
             "cancelled": True,
@@ -153,7 +182,7 @@ async def folder_preview(payload: FolderPayload) -> dict[str, Any]:
         folder = Path(payload.path).expanduser().resolve()
         result = await _run_cancellable(
             payload.operation_id,
-            lambda cancellation_event: preview_folder(
+            lambda cancellation_event, _report_progress: preview_folder(
                 folder, config.settings()["exclude_patterns"], cancellation_event
             ),
         )
@@ -170,7 +199,7 @@ async def action_preview(action: str, payload: ActionPayload) -> dict[str, Any]:
     try:
         return await _run_cancellable(
             payload.operation_id,
-            lambda cancellation_event: plan_action(
+            lambda cancellation_event, _report_progress: plan_action(
                 payload.root,
                 action,
                 payload.parameters,
@@ -183,18 +212,37 @@ async def action_preview(action: str, payload: ActionPayload) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=str(error)) from error
 
 
+@app.post("/api/action/{action}/selection")
+async def action_selection(action: str, payload: SelectionPayload) -> dict[str, Any]:
+    try:
+        return await _run_cancellable(
+            payload.operation_id,
+            lambda cancellation_event, _report_progress: {
+                "items": selection_items(
+                    payload.root,
+                    action,
+                    config.settings()["exclude_patterns"],
+                    cancellation_event,
+                )
+            },
+        )
+    except (OperationError, OSError) as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+
 @app.post("/api/action/{action}/run")
 async def action_run(action: str, payload: ActionPayload) -> dict[str, Any]:
     try:
         return await _run_cancellable(
             payload.operation_id,
-            lambda cancellation_event: run_action(
+            lambda cancellation_event, report_progress: run_action(
                 payload.root,
                 action,
                 payload.parameters,
                 payload.conflict_policy,
                 config.settings()["exclude_patterns"],
                 cancellation_event,
+                report_progress,
             ),
         )
     except (OperationError, OSError) as error:
@@ -208,8 +256,19 @@ def cancel_operation(operation_id: str) -> dict[str, bool]:
     except ValueError as error:
         raise HTTPException(status_code=400, detail="Invalid operation ID") from error
     with _active_operations_lock:
-        cancellation_event = _active_operations.get(normalized_id)
-        if cancellation_event is None:
+        state = _active_operations.get(normalized_id)
+        if state is None:
             return {"cancelling": False}
-        cancellation_event.set()
+        state.cancellation_event.set()
     return {"cancelling": True}
+
+
+@app.get("/api/operations/{operation_id}/progress")
+def operation_progress(operation_id: str) -> dict[str, str]:
+    try:
+        normalized_id = str(uuid.UUID(operation_id))
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail="Invalid operation ID") from error
+    with _active_operations_lock:
+        state = _active_operations.get(normalized_id)
+        return {"current_item": state.current_item if state else ""}

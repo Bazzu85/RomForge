@@ -15,7 +15,7 @@ uv sync
 uv run python main.py
 ```
 
-The browser opens the RomForge interface. Select or browse to a ROM folder, inspect its contents and extensions, then open a macro action in its own window. The interface and saved language setting are available in English and Italian. Pass `--no-browser` to start the local server without opening a browser automatically.
+The browser opens the RomForge interface. Select or browse to a ROM folder, inspect its contents and extensions, then open a macro action in the same window. Use the Home link or browser navigation to return to the action list. The interface and saved language setting are available in English and Italian. Pass `--no-browser` to start the local server without opening a browser automatically.
 
 ## Tests
 
@@ -39,7 +39,7 @@ uv sync --group dev
 uv run pyinstaller --noconfirm --clean --onefile --name RomForge --add-data "$PWD\web;web" --icon "$PWD\assets\romforge.ico" --distpath dist --specpath build --workpath build main.py
 ```
 
-The executable is created at `dist\RomForge.exe`. On first launch, RomForge creates a writable `config\` directory beside the executable. It stores `settings.json`, per-window geometry in `windows.json`, and macro templates under `templates\`.
+The executable is created at `dist\RomForge.exe`. On first launch, RomForge creates a writable `config\` directory beside the executable. It stores `settings.json`, main-window geometry in `windows.json`, and macro templates under `templates\`.
 
 ## Configuration and safety
 
@@ -47,7 +47,9 @@ The executable is created at `dist\RomForge.exe`. On first launch, RomForge crea
 - Global scan exclusions can be configured from the home-page folder panel, one glob pattern per line. A pattern without path separators matches a file or folder name at any depth (for example `*.tmp` or `cache`); relative patterns support `**` (for example `**/cache/**`). Absolute paths and parent-directory traversal patterns are rejected.
 - Exclusions apply to the folder preview and all macro actions, including files inside ZIP archives. Excluded directories are pruned from recursive scans.
 - Each macro action has named JSON templates and restores its most recently selected template.
+- Each macro can process all eligible items (the default) or only selected top-level files and folders. Selecting a folder includes matching files recursively; the available item types depend on the action.
 - Dry Run only plans operations; it does not create, move, extract, or remove files.
+- During a Run, the loading overlay shows the current operation and its position in the operation list. After a Run, the folder preview and selectable items are refreshed, including after a cancelled run that completed some operations.
 - Long folder scans and macro actions show a blocking, cancellable loading overlay. Run reports completed work if cancelled; in-progress ZIP writes and extractions use temporary files so cancellation does not leave partial outputs.
 - Conflict handling defaults to **Skip existing**. **Add a number** preserves both files; **Overwrite** requires explicit selection.
 - ZIP extraction rejects archive members with absolute paths, parent traversal, or path separators that could escape the selected folder.

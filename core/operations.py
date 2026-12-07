@@ -33,6 +33,43 @@ def _check_cancelled(
         raise OperationCancelled(completed)
 
 
+def _selection_scope(parameters: dict[str, Any]) -> tuple[str, set[PurePosixPath]]:
+    mode = parameters.get("selection_mode", "all")
+    if mode not in {"all", "selected"}:
+        raise OperationError("Invalid selection mode")
+    raw_paths = parameters.get("selected_paths", [])
+    if not isinstance(raw_paths, list):
+        raise OperationError("Selected paths must be a list")
+    selected_paths: set[PurePosixPath] = set()
+    for raw_path in raw_paths:
+        if not isinstance(raw_path, str) or "\\" in raw_path:
+            raise OperationError("Selected paths must be relative paths")
+        path = PurePosixPath(raw_path)
+        if (
+            not path.parts
+            or path.is_absolute()
+            or any(part in {"", ".", ".."} for part in path.parts)
+        ):
+            raise OperationError("Selected paths must stay inside the target folder")
+        selected_paths.add(path)
+    return mode, selected_paths
+
+
+def _is_selected(
+    path: Path,
+    root: Path,
+    selection_mode: str,
+    selected_paths: set[PurePosixPath],
+) -> bool:
+    if selection_mode == "all":
+        return True
+    relative = PurePosixPath(path.relative_to(root).as_posix())
+    return any(
+        PurePosixPath(*relative.parts[:length]) in selected_paths
+        for length in range(1, len(relative.parts) + 1)
+    )
+
+
 def _root_path(root: str | Path) -> Path:
     path = Path(root).expanduser().resolve()
     if not path.is_dir():
@@ -130,6 +167,35 @@ def preview_folder(
     }
 
 
+def selection_items(
+    root: str | Path,
+    action: str,
+    excluded_patterns: list[str] | None = None,
+    cancellation_event: threading.Event | None = None,
+) -> list[dict[str, str]]:
+    folder = _root_path(root)
+    if action not in PLANNERS:
+        raise OperationError("Unknown action")
+    patterns = normalize_exclusion_patterns(excluded_patterns)
+    items = []
+    for path in folder.iterdir():
+        _check_cancelled(cancellation_event)
+        if is_excluded(path.name, patterns):
+            continue
+        if path.is_dir():
+            items.append({"path": path.name, "type": "folder"})
+        elif action == "unzip" and path.is_file() and path.suffix.casefold() == ".zip":
+            items.append({"path": path.name, "type": "archive"})
+        elif (
+            action in {"zip_files", "group_to_subfolders"}
+            and path.is_file()
+            and path.suffix.casefold() != ".zip"
+        ):
+            items.append({"path": path.name, "type": "file"})
+    items.sort(key=lambda item: item["path"].casefold())
+    return items
+
+
 def _plan_unzip(
     root: Path,
     parameters: dict[str, Any],
@@ -140,14 +206,27 @@ def _plan_unzip(
     destination_mode = parameters.get("destination", "subfolder")
     if destination_mode not in {"root", "subfolder"}:
         raise OperationError("Invalid extraction destination")
+    selection_mode, selected_paths = _selection_scope(parameters)
     planned: set[Path] = set()
     operations: list[dict[str, str]] = []
     ignored: list[dict[str, str]] = []
     conflicts: list[dict[str, str]] = []
     archives_to_delete: list[str] = []
-    for archive in sorted(root.glob("*.zip"), key=lambda item: item.name.casefold()):
+    archives = []
+    if selection_mode == "all":
+        archives = list(root.glob("*.zip"))
+    else:
+        for _, files in _walk_entries(root, excluded_patterns, cancellation_event):
+            for path in files:
+                _check_cancelled(cancellation_event)
+                if path.suffix.casefold() == ".zip" and _is_selected(
+                    path, root, selection_mode, selected_paths
+                ):
+                    archives.append(path)
+    for archive in sorted(archives, key=lambda item: item.as_posix().casefold()):
         _check_cancelled(cancellation_event)
-        if is_excluded(archive.name, excluded_patterns):
+        archive_relative = archive.relative_to(root).as_posix()
+        if is_excluded(archive_relative, excluded_patterns):
             ignored.append({"source": archive.name, "reason": "Excluded by scan pattern"})
             continue
         target = root if destination_mode == "root" else root / archive.stem
@@ -170,28 +249,28 @@ def _plan_unzip(
                 or ".." in relative.parts
                 or "\\" in member.filename
             ):
-                ignored.append({"source": f"{archive.name}:{member.filename}", "reason": "Unsafe archive path"})
+                ignored.append({"source": f"{archive_relative}:{member.filename}", "reason": "Unsafe archive path"})
                 issue_found = True
                 continue
             destination = target.joinpath(*relative.parts)
             if not _inside_root(root, destination):
-                ignored.append({"source": f"{archive.name}:{member.filename}", "reason": "Unsafe archive path"})
+                ignored.append({"source": f"{archive_relative}:{member.filename}", "reason": "Unsafe archive path"})
                 issue_found = True
                 continue
             if is_excluded(destination.relative_to(root), excluded_patterns):
                 ignored.append(
-                    {"source": f"{archive.name}:{member.filename}", "reason": "Excluded by scan pattern"}
+                    {"source": f"{archive_relative}:{member.filename}", "reason": "Excluded by scan pattern"}
                 )
                 issue_found = True
                 continue
             final, action = _destination(destination, policy, planned)
             if action == "conflict":
-                conflicts.append({"source": f"{archive.name}:{member.filename}", "destination": str(destination)})
+                conflicts.append({"source": f"{archive_relative}:{member.filename}", "destination": str(destination)})
                 issue_found = True
                 continue
             operations.append(
                 {
-                    "source": f"{archive.name}:{member.filename}",
+                    "source": f"{archive_relative}:{member.filename}",
                     "destination": str(final.relative_to(root)),
                     "action": action,
                 }
@@ -201,7 +280,7 @@ def _plan_unzip(
             and len(operations) > initial_operation_count
             and not issue_found
         ):
-            archives_to_delete.append(archive.name)
+            archives_to_delete.append(archive_relative)
     return {
         "operations": operations,
         "ignored": ignored,
@@ -211,21 +290,47 @@ def _plan_unzip(
     }
 
 
+def _source_candidates(
+    root: Path,
+    selection_mode: str,
+    selected_paths: set[PurePosixPath],
+    cancellation_event: threading.Event | None,
+    excluded_patterns: list[str] | None = None,
+) -> list[Path]:
+    sources: list[Path] = []
+    if selection_mode == "all":
+        candidates = ((path,) for path in root.iterdir())
+    else:
+        candidates = (
+            files
+            for _, files in _walk_entries(root, excluded_patterns or [], cancellation_event)
+        )
+    for paths in candidates:
+        for path in paths:
+            _check_cancelled(cancellation_event)
+            if (
+                path.is_file()
+                and _is_selected(path, root, selection_mode, selected_paths)
+            ):
+                sources.append(path)
+    return sorted(sources, key=lambda item: item.relative_to(root).as_posix().casefold())
+
+
 def _source_files(
     root: Path,
     excluded_patterns: list[str],
     cancellation_event: threading.Event | None,
+    parameters: dict[str, Any],
 ) -> list[Path]:
-    sources = []
-    for path in root.iterdir():
-        _check_cancelled(cancellation_event)
-        if (
-            path.is_file()
-            and path.suffix.casefold() != ".zip"
-            and not is_excluded(path.name, excluded_patterns)
-        ):
-            sources.append(path)
-    return sorted(sources, key=lambda item: item.name.casefold())
+    selection_mode, selected_paths = _selection_scope(parameters)
+    return [
+        path
+        for path in _source_candidates(
+            root, selection_mode, selected_paths, cancellation_event, excluded_patterns
+        )
+        if path.suffix.casefold() != ".zip"
+        and not is_excluded(path.relative_to(root), excluded_patterns)
+    ]
 
 
 def _plan_zip(
@@ -238,20 +343,31 @@ def _plan_zip(
     mode = parameters.get("mode", "each")
     if mode not in {"each", "group"}:
         raise OperationError("Invalid archive mode")
-    all_sources = []
-    for path in root.iterdir():
-        _check_cancelled(cancellation_event)
-        if path.is_file() and path.suffix.casefold() != ".zip":
-            all_sources.append(path)
-    sources = _source_files(root, excluded_patterns, cancellation_event)
+    selection_mode, selected_paths = _selection_scope(parameters)
+    all_sources = [
+        path
+        for path in _source_candidates(
+            root, selection_mode, selected_paths, cancellation_event, excluded_patterns
+        )
+        if path.suffix.casefold() != ".zip"
+    ]
+    sources = [
+        path for path in all_sources
+        if not is_excluded(path.relative_to(root), excluded_patterns)
+    ]
     groups = [[source] for source in sources] if mode == "each" else ([sources] if sources else [])
     planned: set[Path] = set()
     operations: list[dict[str, str]] = []
     ignored: list[dict[str, str]] = []
     for path in all_sources:
         _check_cancelled(cancellation_event)
-        if is_excluded(path.name, excluded_patterns):
-            ignored.append({"source": path.name, "reason": "Excluded by scan pattern"})
+        if is_excluded(path.relative_to(root), excluded_patterns):
+            ignored.append(
+                {
+                    "source": path.relative_to(root).as_posix(),
+                    "reason": "Excluded by scan pattern",
+                }
+            )
     conflicts: list[dict[str, str]] = []
     generated: list[str] = []
     for group in groups:
@@ -261,13 +377,18 @@ def _plan_zip(
             name += ".zip"
         destination, action = _destination(root / Path(name).name, policy, planned)
         if action == "conflict":
-            conflicts.append({"source": ", ".join(item.name for item in group), "destination": name})
+            conflicts.append(
+                {
+                    "source": ", ".join(item.relative_to(root).as_posix() for item in group),
+                    "destination": name,
+                }
+            )
             continue
         generated.append(destination.name)
         operations.append(
             {
-                "source": ", ".join(item.name for item in group),
-                "sources": [item.name for item in group],
+                "source": ", ".join(item.relative_to(root).as_posix() for item in group),
+                "sources": [item.relative_to(root).as_posix() for item in group],
                 "destination": destination.name,
                 "action": action,
             }
@@ -304,31 +425,45 @@ def _plan_group(
 ) -> dict[str, Any]:
     pattern = str(parameters.get("pattern", " (Disc *)"))
     mode = parameters.get("pattern_mode", "wildcard")
-    groups: dict[str, list[Path]] = {}
-    sources = _source_files(root, excluded_patterns, cancellation_event)
+    groups: dict[tuple[Path, str], list[Path]] = {}
+    sources = _source_files(root, excluded_patterns, cancellation_event, parameters)
     for path in sources:
         _check_cancelled(cancellation_event)
         group_name = _group_name(path.name, pattern, mode)
         if group_name:
-            groups.setdefault(group_name, []).append(path)
+            groups.setdefault((path.parent, group_name), []).append(path)
     planned: set[Path] = set()
     operations: list[dict[str, str]] = []
     conflicts: list[dict[str, str]] = []
-    for name, paths in sorted(groups.items(), key=lambda pair: pair[0].casefold()):
+    for (parent, name), paths in sorted(
+        groups.items(),
+        key=lambda pair: (pair[0][0].as_posix().casefold(), pair[0][1].casefold()),
+    ):
         _check_cancelled(cancellation_event)
-        destination, action = _destination(root / name, policy, planned)
+        destination = parent / name
+        destination, action = _destination(destination, policy, planned)
         if action == "conflict":
-            conflicts.append({"source": ", ".join(path.name for path in paths), "destination": name})
+            conflicts.append(
+                {
+                    "source": ", ".join(path.relative_to(root).as_posix() for path in paths),
+                    "destination": destination.relative_to(root).as_posix(),
+                }
+            )
             continue
         for path in paths:
             _check_cancelled(cancellation_event)
             target = destination / path.name
             if target.exists() and policy == "skip":
-                conflicts.append({"source": path.name, "destination": str(target.relative_to(root))})
+                conflicts.append(
+                    {
+                        "source": path.relative_to(root).as_posix(),
+                        "destination": target.relative_to(root).as_posix(),
+                    }
+                )
                 continue
             operations.append(
                 {
-                    "source": path.name,
+                    "source": path.relative_to(root).as_posix(),
                     "destination": str(target.relative_to(root)),
                     "action": action,
                 }
@@ -337,12 +472,21 @@ def _plan_group(
     for path in sources:
         _check_cancelled(cancellation_event)
         if _group_name(path.name, pattern, mode) is None:
-            ignored.append({"source": path.name, "reason": "Does not match pattern"})
+            ignored.append(
+                {"source": path.relative_to(root).as_posix(), "reason": "Does not match pattern"}
+            )
+    generated = [
+        (parent / name).relative_to(root).as_posix()
+        for parent, name in sorted(
+            groups,
+            key=lambda item: (item[0].as_posix().casefold(), item[1].casefold()),
+        )
+    ]
     return {
         "operations": operations,
         "ignored": ignored,
         "conflicts": conflicts,
-        "generated": sorted(groups),
+        "generated": generated,
     }
 
 
@@ -359,11 +503,20 @@ def _plan_flatten(
     planned: set[Path] = set()
     empty_folders: list[str] = []
     directories: list[Path] = []
+    selection_mode, selected_paths = _selection_scope(parameters)
     for current_directories, files in _walk_entries(root, excluded_patterns, cancellation_event):
-        directories.extend(current_directories)
+        directories.extend(
+            path
+            for path in current_directories
+            if _is_selected(path, root, selection_mode, selected_paths)
+        )
         for path in files:
             _check_cancelled(cancellation_event)
-            if path.is_symlink() or path.parent == root:
+            if (
+                path.is_symlink()
+                or path.parent == root
+                or not _is_selected(path, root, selection_mode, selected_paths)
+            ):
                 continue
             destination, action = _destination(root / path.name, policy, planned)
             if action == "conflict":
@@ -411,10 +564,15 @@ def _plan_m3u(
     if extension in {".", ".."} or "/" in extension or "\\" in extension:
         raise OperationError("Invalid file extension")
     multiple_only = bool(parameters.get("multiple_only", True))
+    selection_mode, selected_paths = _selection_scope(parameters)
     folders = []
     for path in root.iterdir():
         _check_cancelled(cancellation_event)
-        if path.is_dir() and not is_excluded(path.name, excluded_patterns):
+        if (
+            path.is_dir()
+            and not is_excluded(path.name, excluded_patterns)
+            and _is_selected(path, root, selection_mode, selected_paths)
+        ):
             folders.append(path)
     folders.sort(key=lambda item: item.name.casefold())
     planned: set[Path] = set()
@@ -425,15 +583,24 @@ def _plan_m3u(
     for folder in folders:
         _check_cancelled(cancellation_event)
         files = []
-        for path in folder.iterdir():
-            _check_cancelled(cancellation_event)
-            if (
-                path.is_file()
-                and path.suffix.casefold() == extension
-                and not is_excluded(path.relative_to(root), excluded_patterns)
-            ):
-                files.append(path)
-        files.sort(key=lambda item: item.name.casefold())
+        if selection_mode == "all":
+            candidates = ((path,) for path in folder.iterdir())
+        else:
+            candidates = (
+                nested_files
+                for _, nested_files in _walk_entries(folder, [], cancellation_event)
+            )
+        for paths in candidates:
+            for path in paths:
+                _check_cancelled(cancellation_event)
+                if (
+                    path.is_file()
+                    and path.suffix.casefold() == extension
+                    and not is_excluded(path.relative_to(root), excluded_patterns)
+                    and _is_selected(path, root, selection_mode, selected_paths)
+                ):
+                    files.append(path)
+        files.sort(key=lambda item: item.relative_to(folder).as_posix().casefold())
         if not files:
             continue
         if multiple_only and len(files) <= 1:
@@ -446,8 +613,8 @@ def _plan_m3u(
             continue
         operations.append(
             {
-                "source": ", ".join(file.name for file in files),
-                "sources": [file.name for file in files],
+                "source": ", ".join(file.relative_to(folder).as_posix() for file in files),
+                "sources": [file.relative_to(folder).as_posix() for file in files],
                 "destination": str(destination.relative_to(root)),
                 "action": action,
             }
@@ -552,6 +719,7 @@ def run_action(
     conflict_policy: str = "skip",
     excluded_patterns: list[str] | None = None,
     cancellation_event: threading.Event | None = None,
+    progress_callback: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
     folder = _root_path(root)
     options = parameters or {}
@@ -561,8 +729,13 @@ def run_action(
     deleted_archives: list[str] = []
     try:
         plan = plan_action(folder, action, options, conflict_policy, patterns, cancellation_event)
-        for item in plan["operations"]:
+        total_operations = len(plan["operations"])
+        for index, item in enumerate(plan["operations"], start=1):
             _check_cancelled(cancellation_event, completed)
+            if progress_callback:
+                progress_callback(
+                    f"{index}/{total_operations} · {item['source']} → {item['destination']}"
+                )
             try:
                 destination = folder / item["destination"]
                 if action == "unzip":

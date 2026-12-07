@@ -61,7 +61,7 @@
           </div>
         </section>
         <section class="actions-section">
-          <div class="section-title"><div><div class="eyebrow" data-i18n="toolbox">TOOLBOX</div><h2 data-i18n="actionsTitle">Choose an action</h2></div><span class="section-note" data-i18n="separateWindows">Each action opens in its own window</span></div>
+          <div class="section-title"><div><div class="eyebrow" data-i18n="toolbox">TOOLBOX</div><h2 data-i18n="actionsTitle">Choose an action</h2></div><span class="section-note" data-i18n="actionNavigationHint">Choose an action and work here; use Home to return</span></div>
           <div id="action-cards" class="action-grid"></div>
         </section>
       </section>
@@ -78,6 +78,20 @@
         <section class="panel macro-form-panel">
           <div class="panel-heading"><div><h2 data-i18n="parameters">Parameters</h2><p data-i18n="parametersHint">Adjust the operation before previewing it.</p></div></div>
           <div id="macro-fields" class="form-grid"></div>
+          <div class="selection-controls">
+            <label for="selection-mode" data-i18n="itemsToProcess">Items to process</label>
+            <select id="selection-mode">
+              <option value="all" data-i18n="allItems">All items</option>
+              <option value="selected" data-i18n="selectedItems">Selected items</option>
+            </select>
+            <div id="selection-picker" class="selection-picker hidden">
+              <label for="selection-search" data-i18n="filterItems">Filter items</label>
+              <input id="selection-search" type="search" autocomplete="off" data-i18n-placeholder="filterItems">
+              <p data-i18n="selectionHint">Selecting a folder includes matching items in its subfolders.</p>
+              <div id="selection-list" class="selection-list" aria-live="polite"></div>
+              <div id="selection-error" class="error-message hidden"></div>
+            </div>
+          </div>
           <div class="macro-actions">
             <label class="conflict-setting"><span data-i18n="conflictHandling">Name conflicts</span><select id="conflict-policy"><option value="skip" data-i18n="skipConflicts">Skip existing</option><option value="rename" data-i18n="renameConflicts">Add a number</option><option value="overwrite" data-i18n="overwriteConflicts">Overwrite</option></select></label>
             <div class="action-buttons"><button id="dry-run" class="button secondary" data-i18n="dryRun">Dry Run</button><button id="run-action" class="button primary" data-i18n="run">Run</button></div>
@@ -95,6 +109,7 @@
     <div class="loading-card">
       <div class="loading-spinner" aria-hidden="true"></div>
       <p id="loading-message"></p>
+      <p id="loading-progress" class="loading-progress hidden" aria-live="polite"></p>
       <p id="loading-error" class="loading-error hidden" role="alert"></p>
       <button id="cancel-operation" class="button secondary" data-i18n="cancelOperation">Cancel</button>
     </div>
