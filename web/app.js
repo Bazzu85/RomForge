@@ -12,6 +12,8 @@ const translations = {
     targetFolder: "Target folder", folderHint: "Choose a ROM folder to inspect its contents.", recentFolders: "Recent folders", browse: "Browse", inspect: "Inspect",
     exclusionTitle: "Scan exclusions", exclusionLabel: "One glob pattern per line", exclusionHint: "Patterns apply to folder preview and all actions. Names match at any depth; use **/Folder/** for paths.",
     exclusionPlaceholder: ".DS_Store\nThumbs.db\ncache\n*.tmp", saveExclusions: "Save exclusions", exclusionsSaved: "Exclusions saved and applied.",
+    logSettings: "Logging", logLevel: "Log level", logHint: "Daily log files are saved in logs/ beside the application.",
+    logLevelSaved: "Log level saved.", logDebug: "DEBUG", logInfo: "INFO", logWarning: "WARNING", logError: "ERROR", logCritical: "CRITICAL",
     contents: "Folder contents", extensions: "Extensions", extensionHint: "Files found across this folder", toolbox: "TOOLBOX", actionsTitle: "Choose an action",
     actionNavigationHint: "Choose an action and work here; use Home to return", openAction: "Open action →", backHome: "← Home", macroAction: "MACRO ACTION",
     savedTemplate: "Saved template", chooseTemplate: "Choose a template", templateName: "Template name", saveTemplate: "Save template",
@@ -47,6 +49,8 @@ const translations = {
     targetFolder: "Cartella di destinazione", folderHint: "Scegli una cartella ROM per visualizzarne il contenuto.", recentFolders: "Cartelle recenti", browse: "Sfoglia", inspect: "Esamina",
     exclusionTitle: "Esclusioni scansione", exclusionLabel: "Un pattern glob per riga", exclusionHint: "I pattern si applicano all’anteprima e a tutte le azioni. I nomi valgono a ogni livello; usa **/Cartella/** per i percorsi.",
     exclusionPlaceholder: ".DS_Store\nThumbs.db\ncache\n*.tmp", saveExclusions: "Salva esclusioni", exclusionsSaved: "Esclusioni salvate e applicate.",
+    logSettings: "Log", logLevel: "Livello di log", logHint: "I log giornalieri sono salvati in logs/ accanto all’applicazione.",
+    logLevelSaved: "Livello di log salvato.", logDebug: "DEBUG", logInfo: "INFO", logWarning: "WARNING", logError: "ERROR", logCritical: "CRITICAL",
     contents: "Contenuto cartella", extensions: "Estensioni", extensionHint: "File trovati nella cartella", toolbox: "STRUMENTI", actionsTitle: "Scegli un'azione",
     actionNavigationHint: "Scegli un’azione e lavora qui; usa Home per tornare", openAction: "Apri azione →", backHome: "← Home", macroAction: "AZIONE MACRO",
     savedTemplate: "Template salvato", chooseTemplate: "Scegli un template", templateName: "Nome template", saveTemplate: "Salva template",
@@ -301,6 +305,11 @@ async function loadSettings(syncExclusions = false) {
   const recent = document.getElementById("recent-folders");
   if (recent) {
     recent.innerHTML = `<option value="">${tr("recentFolders")}</option>` + settings.recent_folders.map((path) => `<option value="${escapeHtml(path)}">${escapeHtml(path)}</option>`).join("");
+  }
+  const logLevel = document.getElementById("log-level");
+  if (logLevel && settings.log_level) {
+    logLevel.value = settings.log_level;
+    logLevel.dataset.previousLevel = settings.log_level;
   }
   if (syncExclusions) {
     document.getElementById("exclude-patterns").value = settings.exclude_patterns.join("\n");
@@ -572,10 +581,31 @@ function setupHome(skipInitialScan = false) {
         body: JSON.stringify({ language, exclude_patterns: patterns })
       });
       document.getElementById("exclude-patterns").value = settings.exclude_patterns.join("\n");
+      document.getElementById("log-level").value = settings.log_level;
+      document.getElementById("log-level").dataset.previousLevel = settings.log_level;
       status.textContent = tr("exclusionsSaved");
       const path = localStorage.getItem("romforge-folder");
       if (path) await loadFolder(path);
     } catch (error) {
+      status.classList.add("error");
+      status.textContent = error.message;
+    }
+  });
+  document.getElementById("log-level").addEventListener("change", async (event) => {
+    const levelSelect = event.target;
+    const previousLevel = levelSelect.dataset.previousLevel || "INFO";
+    const status = document.getElementById("log-status");
+    status.classList.remove("error");
+    try {
+      const settings = await request("/api/settings", {
+        method: "PUT",
+        body: JSON.stringify({ language, log_level: levelSelect.value })
+      });
+      levelSelect.value = settings.log_level;
+      levelSelect.dataset.previousLevel = settings.log_level;
+      status.textContent = tr("logLevelSaved");
+    } catch (error) {
+      levelSelect.value = previousLevel;
       status.classList.add("error");
       status.textContent = error.message;
     }

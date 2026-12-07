@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+import logging
 import threading
 import uuid
 
@@ -7,6 +8,30 @@ from fastapi.testclient import TestClient
 import web.app as web_app
 from config_manager import ConfigManager
 from core.operations import OperationCancelled
+
+
+def test_log_level_setting_updates_config_and_active_logger(tmp_path, monkeypatch):
+    monkeypatch.setattr(web_app, "config", ConfigManager(tmp_path / "config"))
+    previous_level = logging.getLevelName(web_app.log_manager.logger.level)
+    client = TestClient(web_app.app)
+
+    try:
+        response = client.put(
+            "/api/settings",
+            json={"language": "en", "log_level": "DEBUG"},
+        )
+        assert response.status_code == 200
+        assert response.json()["log_level"] == "DEBUG"
+        assert web_app.log_manager.logger.level == logging.DEBUG
+
+        invalid = client.put(
+            "/api/settings",
+            json={"language": "en", "log_level": "VERBOSE"},
+        )
+        assert invalid.status_code == 400
+        assert web_app.log_manager.logger.level == logging.DEBUG
+    finally:
+        web_app.log_manager.set_level(previous_level)
 
 
 def test_saved_exclusions_apply_to_folder_and_action_previews(tmp_path, monkeypatch):

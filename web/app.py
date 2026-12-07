@@ -1,6 +1,8 @@
 import asyncio
+import logging
 import tkinter
 import threading
+import time
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -12,7 +14,8 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from config_manager import ConfigManager, resource_directory
+from config_manager import ConfigManager, application_directory, resource_directory
+from log_manager import LogManager
 from core.operations import (
     OperationCancelled,
     OperationError,
@@ -25,8 +28,11 @@ from core.operations import (
 
 app = FastAPI(title="RomForge")
 config = ConfigManager()
+log_manager = LogManager(application_directory() / "logs", config.settings()["log_level"])
+logger = logging.getLogger("romforge.web")
 web_directory = resource_directory() / "web"
 app.mount("/assets", StaticFiles(directory=web_directory), name="assets")
+logger.info("RomForge initialized; daily logs are stored in %s", application_directory() / "logs")
 
 
 @dataclass
@@ -42,6 +48,7 @@ _active_operations_lock = threading.Lock()
 class SettingsPayload(BaseModel):
     language: str
     exclude_patterns: list[str] | None = None
+    log_level: str | None = None
 
 
 class FolderPayload(BaseModel):
@@ -68,6 +75,23 @@ class ActionPayload(BaseModel):
 class SelectionPayload(BaseModel):
     root: str
     operation_id: str | None = None
+
+
+@app.middleware("http")
+async def log_api_requests(request, call_next):
+    started_at = time.perf_counter()
+    try:
+        response = await call_next(request)
+    except Exception:
+        logger.exception("Unhandled request error: %s %s", request.method, request.url.path)
+        raise
+    path = request.url.path
+    if path.startswith("/api/") and not path.startswith("/api/windows/") and not path.endswith("/progress"):
+        status = response.status_code
+        level = logging.ERROR if status >= 500 else logging.WARNING if status >= 400 else logging.INFO
+        duration_ms = (time.perf_counter() - started_at) * 1000
+        logger.log(level, "%s %s returned %d in %.1f ms", request.method, path, status, duration_ms)
+    return response
 
 
 async def _run_cancellable(
@@ -121,7 +145,11 @@ def put_settings(payload: SettingsPayload) -> dict[str, Any]:
         current["language"] = payload.language
         if payload.exclude_patterns is not None:
             current["exclude_patterns"] = payload.exclude_patterns
-        return config.save_settings(current)
+        if payload.log_level is not None:
+            current["log_level"] = payload.log_level
+        settings = config.save_settings(current)
+        log_manager.set_level(settings["log_level"])
+        return settings
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
 
@@ -172,6 +200,7 @@ def browse_folder() -> dict[str, str]:
         selected = filedialog.askdirectory()
         root.destroy()
     except tkinter.TclError as error:
+        logger.exception("Folder selection dialog failed")
         raise HTTPException(status_code=500, detail=f"Folder dialog failed: {error}") from error
     return {"path": selected}
 
@@ -191,6 +220,7 @@ async def folder_preview(payload: FolderPayload) -> dict[str, Any]:
         config.add_recent_folder(str(folder))
         return result
     except (OperationError, OSError) as error:
+        logger.warning("Folder preview failed for %s: %s", payload.path, error)
         raise HTTPException(status_code=400, detail=str(error)) from error
 
 
@@ -209,6 +239,7 @@ async def action_preview(action: str, payload: ActionPayload) -> dict[str, Any]:
             ),
         )
     except (OperationError, OSError) as error:
+        logger.warning("Action %s preview failed: %s", action, error)
         raise HTTPException(status_code=400, detail=str(error)) from error
 
 
@@ -227,13 +258,14 @@ async def action_selection(action: str, payload: SelectionPayload) -> dict[str, 
             },
         )
     except (OperationError, OSError) as error:
+        logger.warning("Action %s selection listing failed: %s", action, error)
         raise HTTPException(status_code=400, detail=str(error)) from error
 
 
 @app.post("/api/action/{action}/run")
 async def action_run(action: str, payload: ActionPayload) -> dict[str, Any]:
     try:
-        return await _run_cancellable(
+        result = await _run_cancellable(
             payload.operation_id,
             lambda cancellation_event, report_progress: run_action(
                 payload.root,
@@ -245,7 +277,21 @@ async def action_run(action: str, payload: ActionPayload) -> dict[str, Any]:
                 report_progress,
             ),
         )
+        if result.get("cancelled"):
+            logger.info("Action %s was cancelled after %d completed items", action, len(result.get("completed", [])))
+        else:
+            failed = result.get("failed", [])
+            logger.info(
+                "Action %s finished with %d completed and %d failed items",
+                action,
+                len(result.get("completed", [])),
+                len(failed),
+            )
+            for item in failed:
+                logger.error("Action %s failed for %s: %s", action, item.get("source", ""), item.get("reason", ""))
+        return result
     except (OperationError, OSError) as error:
+        logger.exception("Action %s run failed: %s", action, error)
         raise HTTPException(status_code=400, detail=str(error)) from error
 
 

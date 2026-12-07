@@ -48,6 +48,21 @@
               <div id="exclusion-status" class="exclusion-status" aria-live="polite"></div>
             </div>
           </details>
+          <details class="exclusion-settings">
+            <summary data-i18n="logSettings">Logging</summary>
+            <div class="exclusion-body">
+              <label for="log-level" data-i18n="logLevel">Log level</label>
+              <select id="log-level">
+                <option value="DEBUG" data-i18n="logDebug">DEBUG</option>
+                <option value="INFO" data-i18n="logInfo">INFO</option>
+                <option value="WARNING" data-i18n="logWarning">WARNING</option>
+                <option value="ERROR" data-i18n="logError">ERROR</option>
+                <option value="CRITICAL" data-i18n="logCritical">CRITICAL</option>
+              </select>
+              <p data-i18n="logHint">Daily log files are saved in logs/ beside the application.</p>
+              <div id="log-status" class="exclusion-status" aria-live="polite"></div>
+            </div>
+          </details>
           <div id="folder-error" class="error-message hidden"></div>
         </section>
         <section id="folder-preview" class="preview-grid hidden">

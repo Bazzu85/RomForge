@@ -8,8 +8,9 @@ from threading import RLock
 from typing import Any
 
 from core.exclusions import normalize_exclusion_patterns
+from log_manager import LOG_LEVELS
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("romforge.config")
 
 
 def application_directory() -> Path:
@@ -33,7 +34,12 @@ class ConfigManager:
         self._lock = RLock()
         self._ensure_json(
             self.directory / "settings.json",
-            {"language": "en", "recent_folders": [], "exclude_patterns": []},
+            {
+                "language": "en",
+                "recent_folders": [],
+                "exclude_patterns": [],
+                "log_level": "INFO",
+            },
         )
         self._ensure_json(self.directory / "windows.json", {})
 
@@ -62,6 +68,10 @@ class ConfigManager:
         value = self.read("settings.json", {})
         value.setdefault("language", "en")
         value.setdefault("recent_folders", [])
+        value.setdefault("log_level", "INFO")
+        if not isinstance(value["log_level"], str) or value["log_level"] not in LOG_LEVELS:
+            logger.warning("Ignoring invalid log level in settings.json")
+            value["log_level"] = "INFO"
         if "exclude_patterns" not in value:
             value["exclude_patterns"] = []
             self.write("settings.json", value)
@@ -76,6 +86,9 @@ class ConfigManager:
         language = value.get("language", "en")
         if language not in {"en", "it"}:
             raise ValueError("Unsupported language")
+        log_level = value.get("log_level", "INFO")
+        if not isinstance(log_level, str) or log_level not in LOG_LEVELS:
+            raise ValueError("Invalid log level")
         recent = value.get("recent_folders", [])
         if not isinstance(recent, list) or not all(isinstance(item, str) for item in recent):
             raise ValueError("Invalid recent folders")
@@ -84,6 +97,7 @@ class ConfigManager:
             "language": language,
             "recent_folders": recent[:10],
             "exclude_patterns": excluded_patterns,
+            "log_level": log_level,
         }
         self.write("settings.json", value)
         return value

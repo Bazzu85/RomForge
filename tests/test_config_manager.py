@@ -37,12 +37,30 @@ def test_exclusion_patterns_are_persisted_and_reject_parent_paths(tmp_path):
             "language": "it",
             "recent_folders": [],
             "exclude_patterns": [" *.tmp ", "cache/**"],
+            "log_level": "DEBUG",
         }
     )
 
     assert settings["exclude_patterns"] == ["*.tmp", "cache/**"]
+    assert settings["log_level"] == "DEBUG"
     assert manager.settings()["exclude_patterns"] == ["*.tmp", "cache/**"]
+    assert manager.settings()["log_level"] == "DEBUG"
     with pytest.raises(ValueError, match="relative"):
         manager.save_settings(
             {"language": "en", "recent_folders": [], "exclude_patterns": ["../outside"]}
+        )
+
+
+def test_log_level_defaults_to_info_and_rejects_unknown_values(tmp_path):
+    manager = ConfigManager(tmp_path)
+
+    assert manager.settings()["log_level"] == "INFO"
+    with pytest.raises(ValueError, match="log level"):
+        manager.save_settings(
+            {
+                "language": "en",
+                "recent_folders": [],
+                "exclude_patterns": [],
+                "log_level": "VERBOSE",
+            }
         )
