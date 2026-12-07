@@ -730,17 +730,26 @@ def run_action(
     try:
         plan = plan_action(folder, action, options, conflict_policy, patterns, cancellation_event)
         total_operations = len(plan["operations"])
+        archive_operation_counts: dict[str, int] = {}
+        if action == "unzip":
+            for item in plan["operations"]:
+                archive_name = item["source"].split(":", 1)[0]
+                archive_operation_counts[archive_name] = archive_operation_counts.get(archive_name, 0) + 1
+        processed_archive_operations: dict[str, int] = {}
+        failed_archives: set[str] = set()
+        archives_to_delete = set(plan.get("archives_to_delete", []))
         for index, item in enumerate(plan["operations"], start=1):
             _check_cancelled(cancellation_event, completed)
             if progress_callback:
                 progress_callback(
                     f"{index}/{total_operations} · {item['source']} → {item['destination']}"
                 )
+            archive_name = item["source"].split(":", 1)[0] if action == "unzip" else None
             try:
                 destination = folder / item["destination"]
                 if action == "unzip":
-                    archive_name, member_name = item["source"].split(":", 1)
-                    archive_path = folder / archive_name
+                    archive_path, member_name = item["source"].split(":", 1)
+                    archive_path = folder / archive_path
                     _write_atomically(
                         destination,
                         lambda temporary_path: _copy_archive_member(
@@ -774,29 +783,29 @@ def run_action(
                 failed.append(
                     {"source": item["source"], "destination": item["destination"], "reason": str(error)}
                 )
-        if action == "unzip" and options.get("delete_archive_after_extract", False):
-            for archive_name in plan.get("archives_to_delete", []):
-                _check_cancelled(cancellation_event, completed)
-                archive_prefix = f"{archive_name}:"
-                expected_count = sum(
-                    item["source"].startswith(archive_prefix) for item in plan["operations"]
+                if archive_name is not None:
+                    failed_archives.add(archive_name)
+            if archive_name is not None:
+                processed_archive_operations[archive_name] = (
+                    processed_archive_operations.get(archive_name, 0) + 1
                 )
-                completed_count = sum(
-                    item["source"].startswith(archive_prefix) for item in completed
-                )
-                if expected_count == 0 or completed_count != expected_count:
-                    continue
-                try:
-                    (folder / archive_name).unlink()
-                    deleted_archives.append(archive_name)
-                except OSError as error:
-                    failed.append(
-                        {
-                            "source": archive_name,
-                            "destination": "",
-                            "reason": f"Unable to delete archive after extraction: {error}",
-                        }
-                    )
+                if (
+                    processed_archive_operations[archive_name] == archive_operation_counts[archive_name]
+                    and archive_name in archives_to_delete
+                    and archive_name not in failed_archives
+                ):
+                    _check_cancelled(cancellation_event, completed)
+                    try:
+                        (folder / archive_name).unlink()
+                        deleted_archives.append(archive_name)
+                    except OSError as error:
+                        failed.append(
+                            {
+                                "source": archive_name,
+                                "destination": "",
+                                "reason": f"Unable to delete archive after extraction: {error}",
+                            }
+                        )
         removed_folders: list[str] = []
         if action == "flatten_subfolders" and options.get("remove_empty_folders", True):
             for relative in plan.get("empty_folders", []):

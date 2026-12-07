@@ -53,5 +53,5 @@ The executable is created at `dist\RomForge.exe`. On first launch, RomForge crea
 - Long folder scans and macro actions show a blocking, cancellable loading overlay. Run reports completed work if cancelled; in-progress ZIP writes and extractions use temporary files so cancellation does not leave partial outputs.
 - Conflict handling defaults to **Skip existing**. **Add a number** preserves both files; **Overwrite** requires explicit selection.
 - ZIP extraction rejects archive members with absolute paths, parent traversal, or path separators that could escape the selected folder.
-- ZIP extraction can optionally delete an archive after extraction. The archive is kept if any member is ignored, conflicts, or fails to extract.
+- ZIP extraction can optionally delete each archive as soon as all of its members extract successfully. The archive is kept if any member is ignored, conflicts, or fails to extract.
 - Original files are removed after ZIP creation only when enabled and after the created archive passes its integrity check.

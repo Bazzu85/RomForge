@@ -276,6 +276,32 @@ def test_unzip_deletes_archive_only_after_all_members_extract(tmp_path):
     assert (tmp_path / "bundle" / "Game 2.rom").read_bytes() == b"second"
 
 
+def test_unzip_deletes_each_archive_before_extracting_the_next(tmp_path):
+    first_archive = tmp_path / "a.zip"
+    second_archive = tmp_path / "b.zip"
+    for archive_path in (first_archive, second_archive):
+        with zipfile.ZipFile(archive_path, "w") as archive:
+            archive.writestr(f"{archive_path.stem}.rom", archive_path.stem.encode())
+
+    first_archive_deleted_before_second = []
+
+    def inspect_progress(current_item):
+        if current_item.startswith("2/2 · b.zip:"):
+            first_archive_deleted_before_second.append(not first_archive.exists())
+
+    result = run_action(
+        tmp_path,
+        "unzip",
+        {"destination": "root", "delete_archive_after_extract": True},
+        progress_callback=inspect_progress,
+    )
+
+    assert first_archive_deleted_before_second == [True]
+    assert result["deleted_archives"] == ["a.zip", "b.zip"]
+    assert not first_archive.exists()
+    assert not second_archive.exists()
+
+
 def test_unzip_keeps_archive_when_a_member_is_ignored(tmp_path):
     archive_path = tmp_path / "bundle.zip"
     with zipfile.ZipFile(archive_path, "w") as archive:
