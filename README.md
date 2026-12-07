@@ -1,12 +1,13 @@
 # RomForge
 
-RomForge is a local web application for safely organizing ROM collections. The Python backend serves the interface on an available localhost port; ROM files remain on the computer. Every macro action has a dry-run preview, and existing files are skipped unless a different conflict policy is explicitly selected.
+RomForge is a local desktop application with an embedded web interface for safely organizing ROM collections. Its local Python backend serves the interface inside a native window; it does not open an external browser. ROM files remain on the computer. Every macro action has a dry-run preview, and existing files are skipped unless a different conflict policy is explicitly selected.
 
 ## Requirements
 
 - Windows 10/11
 - Python 3.10 or later
 - [uv](https://docs.astral.sh/uv/)
+- Microsoft Edge WebView2 Runtime
 
 ## Start the application
 
@@ -15,7 +16,7 @@ uv sync
 uv run python main.py
 ```
 
-The browser opens the RomForge interface. Select or browse to a ROM folder, inspect its contents and extensions, then open a macro action in the same window. Use the Home link or browser navigation to return to the action list. The interface and saved language setting are available in English and Italian. Pass `--no-browser` to start the local server without opening a browser automatically.
+The RomForge desktop window opens with the interface embedded. Select or browse to a ROM folder, inspect its contents and extensions, then open a macro action in the same window. Use the Home link or in-app navigation to return to the action list. The interface and saved language setting are available in English and Italian.
 
 ## Tests
 
@@ -36,7 +37,7 @@ Or run the build command directly:
 
 ```powershell
 uv sync --group dev
-uv run pyinstaller --noconfirm --clean --onefile --name RomForge --add-data "$PWD\web;web" --icon "$PWD\assets\romforge.ico" --distpath dist --specpath build --workpath build main.py
+uv run pyinstaller --noconfirm --clean --onefile --windowed --name RomForge --collect-all webview --add-data "$PWD\web;web" --add-data "$PWD\assets\romforge.ico;assets" --icon "$PWD\assets\romforge.ico" --distpath dist --specpath build --workpath build main.py
 ```
 
 The executable is created at `dist\RomForge.exe`. On first launch, RomForge creates writable `config\` and `logs\` directories beside the executable. It stores `settings.json`, main-window geometry in `windows.json`, and macro templates under `templates\`.

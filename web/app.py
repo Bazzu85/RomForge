@@ -158,6 +158,8 @@ def put_settings(payload: SettingsPayload) -> dict[str, Any]:
         settings = config.save_settings(current)
         log_manager.set_level(settings["log_level"])
         if payload.log_level is not None:
+            for name in ("pywebview", "uvicorn.error"):
+                logging.getLogger(name).setLevel(log_manager.logger.level)
             logger.info("Log level changed to %s", settings["log_level"])
             if settings["log_level"] == "DEBUG":
                 logger.debug("Detailed application logging is enabled")
