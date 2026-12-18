@@ -1,6 +1,6 @@
 const macroDefinitions = {
   unzip: { icon: "⇩", title: { en: "Extract ZIP files", it: "Estrai file ZIP" }, description: { en: "Extract archives into the target folder or into a folder named after each archive.", it: "Estrai gli archivi nella cartella scelta o in una sottocartella con il nome dell'archivio." } },
-  zip_files: { icon: "⇧", title: { en: "Create ZIP archives", it: "Crea archivi ZIP" }, description: { en: "Create one archive per file or a single archive from all top-level files.", it: "Crea un archivio per file oppure un unico archivio con tutti i file principali." } },
+  zip_files: { icon: "⇧", title: { en: "Create ZIP archives", it: "Crea archivi ZIP" }, description: { en: "Create one archive per game folder, including its files, or group all files into one archive.", it: "Crea un archivio per ogni cartella gioco, includendo i file contenuti, oppure raggruppa tutti i file in un unico archivio." } },
   group_to_subfolders: { icon: "▦", title: { en: "Group files and folders", it: "Raggruppa file e cartelle" }, description: { en: "Match file or folder names with a wildcard, regular expression, or delimiter and group them.", it: "Raggruppa file o cartelle in base a un carattere jolly, un'espressione regolare o un delimitatore." } },
   flatten_subfolders: { icon: "↟", title: { en: "Flatten subfolders", it: "Sposta file nella cartella principale" }, description: { en: "Move files from nested folders into the selected folder and optionally remove empty folders.", it: "Sposta i file dalle sottocartelle nella cartella selezionata e, facoltativamente, elimina quelle vuote." } },
   create_m3u: { icon: "≡", title: { en: "Create M3U playlists", it: "Crea playlist M3U" }, description: { en: "Create a playlist in game folders containing files with the selected extension.", it: "Crea playlist nelle cartelle dei giochi con file dell'estensione selezionata." } }
@@ -37,7 +37,7 @@ const translations = {
     selectionItemFolder: "Folder", selectionItemArchive: "ZIP", selectionItemFile: "File",
     noSelectionItems: "No selectable items found.", selectionLoadError: "Unable to load selectable items.",
     loadingSelection: "Loading selectable items…",
-    archiveMode: "Archive mode", eachFile: "One ZIP per file", allFiles: "One ZIP for all files", archiveName: "Archive name",
+    archiveMode: "Archive mode", eachFile: "One ZIP per folder", allFiles: "One ZIP for all files", archiveName: "Archive name",
     keepOriginals: "Keep original files", patternMode: "Pattern type", wildcard: "Wildcard", regularExpression: "Regular expression", delimiter: "Delimiter",
     pattern: "Pattern", patternHelp: "Example:  (Disc *) groups Disc 1 and Disc 2 folders and moves their files into one game folder.", removeEmpty: "Remove empty subfolders",
     fileExtension: "File extension", multipleOnly: "Only create playlists when there are multiple matching files",
@@ -74,7 +74,7 @@ const translations = {
     selectionItemFolder: "Cartella", selectionItemArchive: "ZIP", selectionItemFile: "File",
     noSelectionItems: "Nessun elemento selezionabile trovato.", selectionLoadError: "Impossibile caricare gli elementi selezionabili.",
     loadingSelection: "Caricamento degli elementi selezionabili…",
-    archiveMode: "Modalità archivio", eachFile: "Uno ZIP per file", allFiles: "Un ZIP per tutti i file", archiveName: "Nome archivio",
+    archiveMode: "Modalità archivio", eachFile: "Uno ZIP per cartella", allFiles: "Un ZIP per tutti i file", archiveName: "Nome archivio",
     keepOriginals: "Mantieni i file originali", patternMode: "Tipo di pattern", wildcard: "Carattere jolly", regularExpression: "Espressione regolare", delimiter: "Delimitatore",
     pattern: "Pattern", patternHelp: "Esempio:  (Disc *) raggruppa le cartelle Disc 1 e Disc 2 e sposta i file in un'unica cartella del gioco.", removeEmpty: "Elimina le sottocartelle vuote",
     fileExtension: "Estensione file", multipleOnly: "Crea playlist solo se ci sono più file corrispondenti",

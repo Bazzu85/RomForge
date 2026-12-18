@@ -121,6 +121,7 @@ def _walk_entries(
     root: Path,
     excluded_patterns: list[str],
     cancellation_event: threading.Event | None = None,
+    include_excluded_files: bool = False,
 ) -> Iterator[tuple[list[Path], list[Path]]]:
     pending = [root]
     while pending:
@@ -138,7 +139,9 @@ def _walk_entries(
                     continue
                 if entry.is_symlink() and entry.is_dir(follow_symlinks=True):
                     continue
-                if not is_excluded(path.relative_to(root), excluded_patterns):
+                if include_excluded_files or not is_excluded(
+                    path.relative_to(root), excluded_patterns
+                ):
                     files.append(path)
         directories.sort(key=lambda path: path.name.casefold())
         files.sort(key=lambda path: path.name.casefold())
@@ -364,18 +367,67 @@ def _plan_zip(
     if mode not in {"each", "group"}:
         raise OperationError("Invalid archive mode")
     selection_mode, selected_paths = _selection_scope(parameters)
-    all_sources = [
-        path
-        for path in _source_candidates(
+    if selection_mode == "all":
+        all_sources = [
+            path
+            for _, files in _walk_entries(
+                root,
+                excluded_patterns,
+                cancellation_event,
+                include_excluded_files=True,
+            )
+            for path in files
+        ]
+    else:
+        all_sources = _source_candidates(
             root, selection_mode, selected_paths, cancellation_event, excluded_patterns
         )
-        if path.suffix.casefold() != ".zip"
-    ]
+    all_sources = sorted(
+        (path for path in all_sources if path.suffix.casefold() != ".zip"),
+        key=lambda path: path.relative_to(root).as_posix().casefold(),
+    )
     sources = [
         path for path in all_sources
         if not is_excluded(path.relative_to(root), excluded_patterns)
     ]
-    groups = [[source] for source in sources] if mode == "each" else ([sources] if sources else [])
+    groups: list[tuple[Path, list[Path], list[str] | None]] = []
+    if mode == "each":
+        folder_groups: dict[Path, list[tuple[Path, str]]] = {}
+        for source in sources:
+            relative = source.relative_to(root)
+            if len(relative.parts) > 1:
+                game_folder = root / relative.parts[0]
+                archive_path = root / f"{game_folder.name}.zip"
+                member_name = source.relative_to(game_folder).as_posix()
+            else:
+                archive_path = root / f"{source.stem}.zip"
+                member_name = source.name
+            folder_groups.setdefault(archive_path, []).append((source, member_name))
+        groups = [
+            (
+                archive_path,
+                [source for source, _ in entries],
+                (
+                    [member for _, member in entries]
+                    if any(source.parent != root for source, _ in entries)
+                    else None
+                ),
+            )
+            for archive_path, entries in sorted(
+                folder_groups.items(), key=lambda item: item[0].as_posix().casefold()
+            )
+        ]
+    elif sources:
+        archive_name = parameters.get("archive_name", "collection.zip")
+        if not archive_name.lower().endswith(".zip"):
+            archive_name += ".zip"
+        groups = [
+            (
+                root / Path(archive_name).name,
+                sources,
+                None,
+            )
+        ]
     planned: set[Path] = set()
     operations: list[dict[str, str]] = []
     ignored: list[dict[str, str]] = []
@@ -390,26 +442,24 @@ def _plan_zip(
             )
     conflicts: list[dict[str, str]] = []
     generated: list[str] = []
-    for group in groups:
+    for requested_destination, group, archive_names in groups:
         _check_cancelled(cancellation_event)
-        name = f"{group[0].stem}.zip" if mode == "each" else parameters.get("archive_name", "collection.zip")
-        if not name.lower().endswith(".zip"):
-            name += ".zip"
-        destination, action = _destination(root / Path(name).name, policy, planned)
+        destination, action = _destination(requested_destination, policy, planned)
         if action == "conflict":
             conflicts.append(
                 {
                     "source": ", ".join(item.relative_to(root).as_posix() for item in group),
-                    "destination": name,
+                    "destination": requested_destination.relative_to(root).as_posix(),
                 }
             )
             continue
-        generated.append(destination.name)
+        generated.append(destination.relative_to(root).as_posix())
         operations.append(
             {
                 "source": ", ".join(item.relative_to(root).as_posix() for item in group),
                 "sources": [item.relative_to(root).as_posix() for item in group],
-                "destination": destination.name,
+                "archive_names": archive_names,
+                "destination": destination.relative_to(root).as_posix(),
                 "action": action,
             }
         )
@@ -834,12 +884,14 @@ def _write_archive(
     source_names: list[str],
     temporary_path: Path,
     cancellation_event: threading.Event | None,
+    archive_names: list[str] | None = None,
 ) -> None:
+    member_names = archive_names or source_names
     with zipfile.ZipFile(temporary_path, "w", zipfile.ZIP_DEFLATED) as archive:
-        for source_name in source_names:
+        for source_name, member_name in zip(source_names, member_names):
             _check_cancelled(cancellation_event)
             source_path = root / source_name
-            info = zipfile.ZipInfo.from_file(source_path, arcname=source_name)
+            info = zipfile.ZipInfo.from_file(source_path, arcname=member_name)
             info.compress_type = zipfile.ZIP_DEFLATED
             with source_path.open("rb") as source, archive.open(info, "w") as destination:
                 while True:
@@ -911,11 +963,22 @@ def run_action(
                     )
                 elif action == "zip_files":
                     source_names = item["sources"]
+                    archive_names = item.get("archive_names")
+                    if archive_names is None:
+                        write_archive = lambda temporary_path: _write_archive(
+                            folder, source_names, temporary_path, cancellation_event
+                        )
+                    else:
+                        write_archive = lambda temporary_path: _write_archive(
+                            folder,
+                            source_names,
+                            temporary_path,
+                            cancellation_event,
+                            archive_names,
+                        )
                     _write_atomically(
                         destination,
-                        lambda temporary_path: _write_archive(
-                            folder, source_names, temporary_path, cancellation_event
-                        ),
+                        write_archive,
                     )
                     if not options.get("keep_originals", True):
                         for source_name in source_names:

@@ -239,6 +239,52 @@ def test_all_files_and_all_folders_choose_distinct_recursive_scopes(tmp_path):
     ]
 
 
+def test_zip_default_scope_archives_nested_files_beside_their_sources(tmp_path):
+    first_game = tmp_path / "Game One"
+    second_game = tmp_path / "Game Two"
+    nested = first_game / "Discs"
+    nested.mkdir(parents=True)
+    second_game.mkdir()
+    first = first_game / "Game One (Disc 1).D64"
+    first_second = nested / "Game One (Disc 2).D64"
+    second = second_game / "Game Two (Disc 1).D64"
+    first.write_bytes(b"first")
+    first_second.write_bytes(b"first-second")
+    second.write_bytes(b"second")
+
+    plan = plan_action(tmp_path, "zip_files")
+
+    assert plan["generated"] == [
+        "Game One.zip",
+        "Game Two.zip",
+    ]
+    assert {
+        item["destination"]: item["sources"] for item in plan["operations"]
+    } == {
+        "Game One.zip": [
+            "Game One/Discs/Game One (Disc 2).D64",
+            "Game One/Game One (Disc 1).D64",
+        ],
+        "Game Two.zip": ["Game Two/Game Two (Disc 1).D64"],
+    }
+    assert first.exists()
+    assert second.exists()
+
+    result = run_action(tmp_path, "zip_files")
+
+    assert len(result["completed"]) == 2
+    with zipfile.ZipFile(tmp_path / "Game One.zip") as archive:
+        assert set(archive.namelist()) == {
+            first.name,
+            "Discs/" + first_second.name,
+        }
+        assert archive.read(first.name) == b"first"
+        assert archive.read("Discs/" + first_second.name) == b"first-second"
+    with zipfile.ZipFile(tmp_path / "Game Two.zip") as archive:
+        assert archive.namelist() == [second.name]
+        assert archive.read(second.name) == b"second"
+
+
 def test_all_file_and_folder_scopes_include_nested_m3u_files(tmp_path):
     game = tmp_path / "Game"
     nested = game / "Discs"
@@ -645,7 +691,10 @@ def test_comma_in_filename_is_preserved_in_zip_and_playlist(tmp_path):
 
     assert zip_result["completed"]
     with zipfile.ZipFile(tmp_path / "collection.zip") as archive:
-        assert archive.namelist() == [source.name]
+        assert archive.namelist() == [
+            "Collection/game, disc 1.chd",
+            source.name,
+        ]
     assert playlist_result["completed"]
     assert (game / "Collection.m3u").read_text(encoding="utf-8") == "game, disc 1.chd\n"
 
@@ -680,8 +729,11 @@ def test_global_exclusions_apply_to_preview_and_actions(tmp_path):
 
     assert [entry["name"] for entry in preview["entries"]] == ["Game", "keep.iso"]
     assert preview["extensions"] == {".chd": 1, ".iso": 1}
-    assert zip_plan["operations"][0]["source"] == "keep.iso"
-    assert [item["source"] for item in zip_plan["ignored"]] == ["backup.tmp"]
+    assert zip_plan["operations"][0]["source"] == "Game/Disc 1.chd, keep.iso"
+    assert [item["source"] for item in zip_plan["ignored"]] == [
+        "backup.tmp",
+        "Game/Disc 2.chd",
+    ]
     assert [item["source"] for item in flatten_plan["operations"]] == [
         str(Path("Game") / "Disc 1.chd")
     ]
