@@ -923,6 +923,7 @@ def run_action(
     completed: list[dict[str, str]] = []
     failed: list[dict[str, str]] = []
     deleted_archives: list[str] = []
+    deleted_zip_sources: set[Path] = set()
     try:
         logger.debug("Starting action %s in %s", action, folder)
         plan = plan_action(folder, action, options, conflict_policy, patterns, cancellation_event)
@@ -982,7 +983,9 @@ def run_action(
                     )
                     if not options.get("keep_originals", True):
                         for source_name in source_names:
-                            (folder / source_name).unlink()
+                            source_path = folder / source_name
+                            source_path.unlink()
+                            deleted_zip_sources.add(source_path)
                 elif action == "group_to_subfolders":
                     destination.parent.mkdir(parents=True, exist_ok=True)
                     shutil.move(str(folder / item["source"]), str(destination))
@@ -1026,6 +1029,36 @@ def run_action(
                             }
                         )
         removed_folders: list[str] = []
+        if action == "zip_files" and deleted_zip_sources:
+            directories = {
+                folder.joinpath(*source.relative_to(folder).parts[:length])
+                for source in deleted_zip_sources
+                for length in range(1, len(source.relative_to(folder).parts))
+            }
+            for path in sorted(
+                directories,
+                key=lambda item: (
+                    -len(item.relative_to(folder).parts),
+                    item.relative_to(folder).as_posix().casefold(),
+                ),
+            ):
+                _check_cancelled(cancellation_event, completed)
+                try:
+                    path.rmdir()
+                    removed_folders.append(path.relative_to(folder).as_posix())
+                    logger.debug("Removed empty folder after ZIP creation: %s", path)
+                except OSError as error:
+                    if error.errno in {errno.ENOTEMPTY, errno.EEXIST} or getattr(
+                        error, "winerror", None
+                    ) == 145:
+                        continue
+                    failed.append(
+                        {
+                            "source": path.relative_to(folder).as_posix(),
+                            "destination": "",
+                            "reason": f"Unable to remove empty folder after ZIP creation: {error}",
+                        }
+                    )
         if action == "group_to_subfolders":
             for relative in plan.get("folders_to_clean", []):
                 _check_cancelled(cancellation_event, completed)

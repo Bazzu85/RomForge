@@ -676,6 +676,35 @@ def test_zip_creation_verifies_archive_before_removing_sources(tmp_path):
         assert archive.read("game.rom") == b"rom-data"
 
 
+def test_zip_creation_removes_empty_source_folders_after_deleting_originals(tmp_path):
+    game = tmp_path / "Game"
+    first_disc = game / "Disc 1"
+    second_disc = game / "Disc 2"
+    first_disc.mkdir(parents=True)
+    second_disc.mkdir()
+    (first_disc / "game.d64").write_bytes(b"disc 1")
+    (second_disc / "game.d64").write_bytes(b"disc 2")
+
+    result = run_action(
+        tmp_path,
+        "zip_files",
+        {"mode": "each", "keep_originals": False},
+    )
+
+    assert result["completed"]
+    assert not game.exists()
+    assert result["removed_folders"] == [
+        "Game/Disc 1",
+        "Game/Disc 2",
+        "Game",
+    ]
+    with zipfile.ZipFile(tmp_path / "Game.zip") as archive:
+        assert set(archive.namelist()) == {
+            "Disc 1/game.d64",
+            "Disc 2/game.d64",
+        }
+
+
 def test_comma_in_filename_is_preserved_in_zip_and_playlist(tmp_path):
     source = tmp_path / "game, disc 1.chd"
     source.write_bytes(b"rom-data")
