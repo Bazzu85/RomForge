@@ -29,6 +29,23 @@ def test_window_geometry_is_stored_per_window(tmp_path):
     assert windows["unzip"]["x"] == 150
 
 
+def test_action_destination_settings_are_saved_per_macro(tmp_path):
+    manager = ConfigManager(tmp_path)
+
+    saved = manager.save_action_settings("zip_files", True, " H:\\ROM output ")
+
+    assert saved == {
+        "destination_enabled": True,
+        "destination_folder": "H:\\ROM output",
+    }
+    assert manager.action_settings("zip_files") == saved
+    assert manager.action_settings("unzip") == {
+        "destination_enabled": False,
+        "destination_folder": "",
+    }
+    assert (tmp_path / "action_settings.json").is_file()
+
+
 def test_exclusion_patterns_are_persisted_and_reject_parent_paths(tmp_path):
     manager = ConfigManager(tmp_path)
 

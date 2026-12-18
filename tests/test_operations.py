@@ -285,6 +285,134 @@ def test_zip_default_scope_archives_nested_files_beside_their_sources(tmp_path):
         assert archive.read(second.name) == b"second"
 
 
+def test_zip_action_writes_to_a_new_alternate_destination(tmp_path):
+    source = tmp_path / "roms" / "Game" / "game.rom"
+    source.parent.mkdir(parents=True)
+    source.write_bytes(b"game")
+    destination = tmp_path / "new" / "archives"
+
+    plan = plan_action(
+        source.parents[1],
+        "zip_files",
+        {"destination_folder": str(destination)},
+    )
+    result = run_action(
+        source.parents[1],
+        "zip_files",
+        {"destination_folder": str(destination)},
+    )
+
+    assert plan["generated"] == ["Game.zip"]
+    assert result["completed"]
+    assert source.exists()
+    with zipfile.ZipFile(destination / "Game.zip") as archive:
+        assert archive.read("game.rom") == b"game"
+
+
+def test_alternate_destination_preview_does_not_create_target_folder(tmp_path):
+    source_root = tmp_path / "roms"
+    source_root.mkdir()
+    (source_root / "game.rom").write_bytes(b"game")
+    destination = tmp_path / "not-created"
+
+    plan = plan_action(
+        source_root,
+        "zip_files",
+        {"destination_folder": str(destination)},
+    )
+
+    assert plan["generated"] == ["game.zip"]
+    assert not destination.exists()
+
+
+def test_unzip_action_extracts_into_a_new_alternate_destination(tmp_path):
+    source_root = tmp_path / "roms"
+    source_root.mkdir()
+    with zipfile.ZipFile(source_root / "game.zip", "w") as archive:
+        archive.writestr("game.rom", b"game")
+    destination = tmp_path / "new" / "extracted"
+
+    result = run_action(
+        source_root,
+        "unzip",
+        {"destination": "root", "destination_folder": str(destination)},
+    )
+
+    assert result["completed"]
+    assert (destination / "game.rom").read_bytes() == b"game"
+    assert (source_root / "game.zip").exists()
+
+
+def test_group_action_moves_matching_files_to_alternate_destination(tmp_path):
+    source_root = tmp_path / "roms"
+    source_root.mkdir()
+    first = source_root / "Game (Disc 1).iso"
+    second = source_root / "Game (Disc 2).iso"
+    first.touch()
+    second.touch()
+    destination = tmp_path / "organized"
+
+    result = run_action(
+        source_root,
+        "group_to_subfolders",
+        {"pattern": " (Disc *)", "destination_folder": str(destination)},
+    )
+
+    assert len(result["completed"]) == 2
+    assert (destination / "Game" / first.name).exists()
+    assert (destination / "Game" / second.name).exists()
+    assert not first.exists()
+    assert not second.exists()
+
+
+def test_flatten_action_moves_files_to_alternate_destination(tmp_path):
+    source_root = tmp_path / "roms"
+    source = source_root / "Game" / "Disc" / "game.chd"
+    source.parent.mkdir(parents=True)
+    source.write_bytes(b"game")
+    destination = tmp_path / "flattened"
+
+    result = run_action(
+        source_root,
+        "flatten_subfolders",
+        {"destination_folder": str(destination)},
+    )
+
+    assert result["completed"]
+    assert (destination / "game.chd").read_bytes() == b"game"
+    assert not source.exists()
+    assert not (source_root / "Game").exists()
+
+
+def test_m3u_action_writes_external_playlist_with_source_relative_paths(tmp_path):
+    source_root = tmp_path / "roms"
+    game = source_root / "Game"
+    game.mkdir(parents=True)
+    first = game / "disc1.chd"
+    second = game / "disc2.chd"
+    first.touch()
+    second.touch()
+    destination = tmp_path / "playlists"
+
+    result = run_action(
+        source_root,
+        "create_m3u",
+        {
+            "extension": ".chd",
+            "multiple_only": True,
+            "destination_folder": str(destination),
+        },
+    )
+
+    playlist = destination / "Game" / "Game.m3u"
+    assert result["completed"]
+    entries = playlist.read_text(encoding="utf-8").splitlines()
+    assert {(playlist.parent / entry).resolve() for entry in entries} == {
+        first.resolve(),
+        second.resolve(),
+    }
+
+
 def test_all_file_and_folder_scopes_include_nested_m3u_files(tmp_path):
     game = tmp_path / "Game"
     nested = game / "Discs"

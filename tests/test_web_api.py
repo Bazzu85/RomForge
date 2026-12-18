@@ -54,6 +54,31 @@ def test_log_level_setting_updates_config_and_active_logger(tmp_path, monkeypatc
         web_app.log_manager.set_level(previous_level)
 
 
+def test_action_destination_settings_api_persists_per_macro(tmp_path, monkeypatch):
+    monkeypatch.setattr(web_app, "config", ConfigManager(tmp_path / "config"))
+    client = TestClient(web_app.app)
+
+    saved = client.put(
+        "/api/action-settings/zip_files",
+        json={
+            "destination_enabled": True,
+            "destination_folder": "H:\\ROM output",
+        },
+    )
+    loaded = client.get("/api/action-settings/zip_files")
+    other_macro = client.get("/api/action-settings/unzip")
+
+    assert saved.status_code == 200
+    assert loaded.json() == {
+        "destination_enabled": True,
+        "destination_folder": "H:\\ROM output",
+    }
+    assert other_macro.json() == {
+        "destination_enabled": False,
+        "destination_folder": "",
+    }
+
+
 def test_saved_exclusions_apply_to_folder_and_action_previews(tmp_path, monkeypatch):
     settings_directory = tmp_path / "config"
     monkeypatch.setattr(web_app, "config", ConfigManager(settings_directory))

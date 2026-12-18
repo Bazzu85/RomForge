@@ -17,7 +17,7 @@ const translations = {
     contents: "Folder contents", extensions: "Extensions", extensionHint: "Files found across this folder", toolbox: "TOOLBOX", actionsTitle: "Choose an action",
     actionNavigationHint: "Choose an action and work here; use Home to return", openAction: "Open action →", backHome: "← Home", macroAction: "MACRO ACTION",
     savedTemplate: "Saved template", chooseTemplate: "Choose a template", templateName: "Template name", saveTemplate: "Save template",
-    parameters: "Parameters", parametersHint: "Adjust the operation before previewing it.", conflictHandling: "Name conflicts",
+    parameters: "Parameters", parametersHint: "Adjust the operation before previewing it.", useAlternateDestination: "Use a different destination folder", destinationFolder: "Destination folder", destinationFolderHint: "The source remains the selected ROM folder. A missing destination folder will be created when you run the action.", destinationPlaceholder: "e.g. H:\\ROM output", destinationRequired: "Choose a destination folder or turn off the alternate destination option.", conflictHandling: "Name conflicts",
     skipConflicts: "Skip existing", renameConflicts: "Add a number", overwriteConflicts: "Overwrite",
     dryRun: "Dry Run", run: "Run", previewResults: "Preview results", localOnly: "RomForge runs locally. Your ROM files are never uploaded.",
     noFolder: "Choose a target folder on the home page first.", noFolderContents: "This folder is empty.", noExtensions: "No files found.",
@@ -54,7 +54,7 @@ const translations = {
     contents: "Contenuto cartella", extensions: "Estensioni", extensionHint: "File trovati nella cartella", toolbox: "STRUMENTI", actionsTitle: "Scegli un'azione",
     actionNavigationHint: "Scegli un’azione e lavora qui; usa Home per tornare", openAction: "Apri azione →", backHome: "← Home", macroAction: "AZIONE MACRO",
     savedTemplate: "Template salvato", chooseTemplate: "Scegli un template", templateName: "Nome template", saveTemplate: "Salva template",
-    parameters: "Parametri", parametersHint: "Imposta i parametri prima di visualizzare l'anteprima.", conflictHandling: "Conflitti di nome",
+    parameters: "Parametri", parametersHint: "Imposta i parametri prima di visualizzare l'anteprima.", useAlternateDestination: "Usa una cartella di destinazione diversa", destinationFolder: "Cartella di destinazione", destinationFolderHint: "La cartella ROM selezionata resta l'origine. Se la destinazione non esiste, verrà creata all'avvio dell'operazione.", destinationPlaceholder: "es. H:\\ROM di destinazione", destinationRequired: "Scegli una cartella di destinazione o disattiva l'opzione di destinazione alternativa.", conflictHandling: "Conflitti di nome",
     skipConflicts: "Ignora esistenti", renameConflicts: "Aggiungi un numero", overwriteConflicts: "Sovrascrivi",
     dryRun: "Simulazione", run: "Esegui", previewResults: "Risultati anteprima", localOnly: "RomForge funziona in locale. I file ROM non vengono caricati.",
     noFolder: "Scegli prima una cartella nella pagina iniziale.", noFolderContents: "La cartella è vuota.", noExtensions: "Nessun file trovato.",
@@ -113,6 +113,7 @@ const actionNames = {
 const actionIds = Object.keys(macroDefinitions);
 let language = "en";
 let activeMacro = "";
+let actionDestinationSettings = { destination_enabled: false, destination_folder: "" };
 let folderPreview = null;
 let templateState = { templates: [], last_used: "" };
 let activeOperation = null;
@@ -330,7 +331,34 @@ function renderFields(parameters = {}) {
     return `<div class="field ${field.only ? `only-${field.only}` : ""}"><label for="field-${field.key}">${tr(field.label)}</label><input id="field-${field.key}" type="text" data-field="${field.key}" value="${escapeHtml(current)}">${field.hint ? `<div class="field-hint">${tr(field.hint)}</div>` : ""}</div>`;
   }).join("");
   container.querySelectorAll("[data-field]").forEach((element) => element.addEventListener("change", updateConditionalFields));
+  renderAlternateDestination(parameters);
   updateConditionalFields();
+}
+
+function renderAlternateDestination(parameters = {}) {
+  const enabled = document.getElementById("use-alternate-destination");
+  const path = document.getElementById("alternate-destination-path");
+  if (!enabled || !path || !activeMacro) return;
+  enabled.checked = parameters.destination_enabled ?? actionDestinationSettings.destination_enabled;
+  path.value = parameters.destination_folder ?? actionDestinationSettings.destination_folder;
+  document.getElementById("alternate-destination-controls").classList.toggle("hidden", !enabled.checked);
+}
+
+async function saveActionDestinationSettings() {
+  const settings = {
+    destination_enabled: document.getElementById("use-alternate-destination").checked,
+    destination_folder: document.getElementById("alternate-destination-path").value.trim()
+  };
+  actionDestinationSettings = await request(`/api/action-settings/${activeMacro}`, {
+    method: "PUT",
+    body: JSON.stringify(settings)
+  });
+}
+
+function showMacroSettingsError(error) {
+  document.getElementById("result-panel").classList.remove("hidden");
+  document.getElementById("result-content").innerHTML = `<div class="result-notice">${escapeHtml(error.message || tr("actionError"))}</div>`;
+  console.error("Unable to load or save macro settings:", error);
 }
 
 function updateConditionalFields() {
@@ -419,6 +447,10 @@ function readParameters() {
   });
   parameters.selection_mode = document.getElementById("selection-mode").value;
   parameters.selected_paths = selectedPathsFromView();
+  parameters.destination_enabled = document.getElementById("use-alternate-destination").checked;
+  parameters.destination_folder = parameters.destination_enabled
+    ? document.getElementById("alternate-destination-path").value.trim()
+    : "";
   return parameters;
 }
 
@@ -437,6 +469,7 @@ async function loadTemplates() {
   const parameters = selected ? selected.parameters : {};
   renderFields(parameters);
   setSelectionState(parameters);
+  await saveActionDestinationSettings();
 }
 
 function saveWindowGeometry() {
@@ -500,7 +533,14 @@ async function executeAction(isRun) {
     document.getElementById("result-content").innerHTML = `<div class="result-notice">${tr("noFolder")}</div>`;
     return;
   }
-  const payload = { root: path, parameters: readParameters(), conflict_policy: document.getElementById("conflict-policy").value };
+  const parameters = readParameters();
+  if (parameters.destination_enabled && !parameters.destination_folder) {
+    document.getElementById("result-panel").classList.remove("hidden");
+    document.getElementById("result-content").innerHTML = `<div class="result-notice">${tr("destinationRequired")}</div>`;
+    document.getElementById("alternate-destination-path").focus();
+    return;
+  }
+  const payload = { root: path, parameters, conflict_policy: document.getElementById("conflict-policy").value };
   let result;
   try {
     result = await withLoading("loadingAction", (operation_id) => request(
@@ -631,7 +671,8 @@ function bindMacroControls() {
       const parameters = chosen ? chosen.parameters : {};
       renderFields(parameters);
       setSelectionState(parameters);
-    } catch (error) { console.error("Unable to select template:", error); }
+      await saveActionDestinationSettings();
+    } catch (error) { showMacroSettingsError(error); }
   });
   document.getElementById("save-template").addEventListener("click", async () => {
     const macro = activeMacro;
@@ -656,6 +697,29 @@ function bindMacroControls() {
     updateSelectionVisibility();
   });
   document.getElementById("selection-search").addEventListener("input", filterSelectionItems);
+  document.getElementById("use-alternate-destination").addEventListener("change", async (event) => {
+    const enabled = event.target.checked;
+    document.getElementById("alternate-destination-controls").classList.toggle("hidden", !enabled);
+    try { await saveActionDestinationSettings(); } catch (error) { showMacroSettingsError(error); }
+  });
+  document.getElementById("alternate-destination-path").addEventListener("change", async () => {
+    try { await saveActionDestinationSettings(); } catch (error) { showMacroSettingsError(error); }
+  });
+  document.getElementById("browse-alternate-destination").addEventListener("click", async () => {
+    const pathInput = document.getElementById("alternate-destination-path");
+    try {
+      const selected = await request(
+        "/api/folder/browse",
+        { method: "POST", body: JSON.stringify({ path: pathInput.value.trim() }) }
+      );
+      if (selected.path) {
+        pathInput.value = selected.path;
+        await saveActionDestinationSettings();
+      }
+    } catch (error) {
+      showMacroSettingsError(error);
+    }
+  });
 }
 
 async function loadSelectionItems(macro, showLoading = true) {
@@ -679,6 +743,7 @@ async function loadSelectionItems(macro, showLoading = true) {
 
 async function setupMacro(macro) {
   activeMacro = macro;
+  actionDestinationSettings = await request(`/api/action-settings/${macro}`);
   document.getElementById("home-view").classList.add("hidden");
   document.getElementById("macro-view").classList.remove("hidden");
   document.getElementById("result-panel").classList.add("hidden");

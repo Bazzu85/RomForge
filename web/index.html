@@ -93,6 +93,14 @@
         <section class="panel macro-form-panel">
           <div class="panel-heading"><div><h2 data-i18n="parameters">Parameters</h2><p data-i18n="parametersHint">Adjust the operation before previewing it.</p></div></div>
           <div id="macro-fields" class="form-grid"></div>
+          <div class="destination-settings">
+            <label class="check-field"><input id="use-alternate-destination" type="checkbox"><span data-i18n="useAlternateDestination">Use a different destination folder</span></label>
+            <div id="alternate-destination-controls" class="alternate-destination-controls hidden">
+              <label for="alternate-destination-path" data-i18n="destinationFolder">Destination folder</label>
+              <div class="inline-field"><input id="alternate-destination-path" type="text" autocomplete="off" data-i18n-placeholder="destinationPlaceholder"><button id="browse-alternate-destination" class="button secondary" data-i18n="browse">Browse</button></div>
+              <p data-i18n="destinationFolderHint">The source remains the selected ROM folder. A missing destination folder will be created when you run the action.</p>
+            </div>
+          </div>
           <div class="selection-controls">
             <label for="selection-mode" data-i18n="itemsToProcess">Items to process</label>
             <select id="selection-mode">

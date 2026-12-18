@@ -57,6 +57,10 @@ class FolderPayload(BaseModel):
     operation_id: str | None = None
 
 
+class BrowsePayload(BaseModel):
+    path: str | None = None
+
+
 class WindowPayload(BaseModel):
     geometry: dict[str, Any]
 
@@ -64,6 +68,11 @@ class WindowPayload(BaseModel):
 class TemplatePayload(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     parameters: dict[str, Any]
+
+
+class ActionSettingsPayload(BaseModel):
+    destination_enabled: bool = False
+    destination_folder: str = ""
 
 
 class ActionPayload(BaseModel):
@@ -205,17 +214,43 @@ def use_template(macro: str, payload: dict[str, str]) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=str(error)) from error
 
 
+@app.get("/api/action-settings/{macro}")
+def get_action_settings(macro: str) -> dict[str, Any]:
+    try:
+        return config.action_settings(macro)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+
+@app.put("/api/action-settings/{macro}")
+def put_action_settings(macro: str, payload: ActionSettingsPayload) -> dict[str, Any]:
+    try:
+        return config.save_action_settings(
+            macro, payload.destination_enabled, payload.destination_folder
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+
 @app.post("/api/folder/browse")
-def browse_folder() -> dict[str, str]:
+def browse_folder(payload: BrowsePayload | None = None) -> dict[str, str]:
     try:
         root = tkinter.Tk()
         root.withdraw()
         root.attributes("-topmost", True)
-        selected = filedialog.askdirectory()
-        root.destroy()
+        initial_directory = Path(payload.path).expanduser() if payload and payload.path else None
+        while initial_directory is not None and not initial_directory.is_dir():
+            parent = initial_directory.parent
+            initial_directory = parent if parent != initial_directory else None
+        selected = filedialog.askdirectory(
+            initialdir=str(initial_directory) if initial_directory is not None else None
+        )
     except tkinter.TclError as error:
         logger.exception("Folder selection dialog failed")
         raise HTTPException(status_code=500, detail=f"Folder dialog failed: {error}") from error
+    finally:
+        if "root" in locals():
+            root.destroy()
     return {"path": selected}
 
 

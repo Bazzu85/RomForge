@@ -162,3 +162,46 @@ class ConfigManager:
         state["last_used"] = name
         self.write(f"templates/{macro}.json", state)
         return state
+
+    def action_settings(self, macro: str) -> dict[str, Any]:
+        if not re.fullmatch(r"[a-z0-9_]{1,40}", macro):
+            raise ValueError("Invalid macro identifier")
+        settings = self.read("action_settings.json", {})
+        if not isinstance(settings, dict):
+            logger.warning("Ignoring invalid action settings")
+            return {"destination_enabled": False, "destination_folder": ""}
+        value = settings.get(macro, {})
+        if not isinstance(value, dict):
+            logger.warning("Ignoring invalid settings for macro %s", macro)
+            value = {}
+        destination_enabled = value.get("destination_enabled", False)
+        destination_folder = value.get("destination_folder", "")
+        if not isinstance(destination_enabled, bool):
+            destination_enabled = False
+        if not isinstance(destination_folder, str):
+            destination_folder = ""
+        return {
+            "destination_enabled": destination_enabled,
+            "destination_folder": destination_folder,
+        }
+
+    def save_action_settings(
+        self, macro: str, destination_enabled: bool, destination_folder: str
+    ) -> dict[str, Any]:
+        if not re.fullmatch(r"[a-z0-9_]{1,40}", macro):
+            raise ValueError("Invalid macro identifier")
+        if not isinstance(destination_enabled, bool) or not isinstance(
+            destination_folder, str
+        ):
+            raise ValueError("Invalid action settings")
+        settings = self.read("action_settings.json", {})
+        if not isinstance(settings, dict):
+            logger.warning("Replacing invalid action settings with an empty configuration")
+            settings = {}
+        value = {
+            "destination_enabled": destination_enabled,
+            "destination_folder": destination_folder.strip(),
+        }
+        settings[macro] = value
+        self.write("action_settings.json", settings)
+        return value
